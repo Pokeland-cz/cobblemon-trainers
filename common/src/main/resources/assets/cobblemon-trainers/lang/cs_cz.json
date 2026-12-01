@@ -199,5 +199,6 @@
   "trainer.cobblemon-trainers.mr-azertor.name": "Mr. Azertor",
   "trainer.cobblemon-trainers.mr-azertor.battle_start": "Připrav se, pošlu tě k zemi!",
   "trainer.cobblemon-trainers.mr-azertor.win": "Bohužel se mi nepodařilo vyhrát.",
-  "trainer.cobblemon-trainers.mr-azertor.lose": "GG!"
+  "trainer.cobblemon-trainers.mr-azertor.lose": "GG!",
+  "trainer.cobblemon-trainers.mr-azertor.locked": "Na tohohle ještě nejsi připravený."
 }
