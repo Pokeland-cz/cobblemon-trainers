@@ -93,6 +93,7 @@
   "cobblemon-trainers.chat.too_far": "Jsi od trenéra moc daleko. Souboj skončil.",
 
   "cobblemon-trainers.chat.already_defeated": "%s už má porážku za sebou a odvetu nepřijímá.",
+  "cobblemon-trainers.chat.called_by_other": "%s je tu na zavolání jiného hráče. Vyzvat ho může jen ten, kdo ho zavolal.",
   "cobblemon-trainers.chat.trainer_busy": "%s už bojuje s někým jiným. Počkej, až ten souboj skončí.",
   "cobblemon-trainers.chat.level_cap": "%s bojuje jen s Pokémony do levelu %s.",
   "cobblemon-trainers.chat.level_cap.pokemon": "- %s (level %s)",

@@ -31,6 +31,13 @@ counting down to a battle with them. The check runs:
 
 A player who is in a battle themselves still gets Cobblemon's own error, as before.
 
+### A called trainer battles only the player who called them
+
+A trainer summoned with the Battle Phone can only be challenged by the player who called them. Anyone
+else sees *"{trainer} came at another player's call. Only the player who called them can challenge
+them."* in the dialogue. Trainers placed by a command or a spawner block can still be challenged by
+anyone. The check runs in the same three places as the one above (`TrainerBattleInteraction.takenRefusal`).
+
 ### VanTrainers is built in
 
 The former **VanTrainers** add-on is now part of the mod. **Remove `vantrainers-*.jar`** from the server
@@ -64,7 +71,7 @@ are included in the jar.
 ### Other changes
 
 - The version is `1.1.3+pokeland.1`, so the jar can be told apart from the official release.
-- New translation keys `chat.trainer_busy`, `chat.level_cap`, `chat.level_cap.pokemon` and
+- New translation keys `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon` and
   `chat.level_cap.battle` (prefix `cobblemon-trainers.`) in `en_us` and `fr_fr`, plus a new `cs_cz` file
   with a complete Czech translation of the mod (informal address).
 
@@ -114,6 +121,13 @@ screen) bitvy s ním. Kontrola proběhne:
 
 Hráč, který je sám v bitvě, dostane jako dřív chybovou hlášku Cobblemonu.
 
+### Přivolaný trenér bojuje jen s tím, kdo ho zavolal
+
+Trenéra přivolaného přes Battle Phone může vyzvat jen hráč, který ho zavolal. Ostatní uvidí v dialogu
+hlášku *„{trenér} je tu na zavolání jiného hráče. Vyzvat ho může jen ten, kdo ho zavolal."* Trenéry
+umístěné příkazem nebo spawnerem dál může vyzvat kdokoli. Kontrola probíhá na stejných třech místech jako
+ta předchozí (`TrainerBattleInteraction.takenRefusal`).
+
 ### VanTrainers je součástí módu
 
 Bývalý doplněk **VanTrainers** je teď přímo v módu. **Odstraň `vantrainers-*.jar`** ze serveru
@@ -146,7 +160,7 @@ přibalené v jaru.
 ### Další změny
 
 - Verze je `1.1.3+pokeland.1`, aby šel jar rozeznat od oficiálního vydání.
-- Nové překladové klíče `chat.trainer_busy`, `chat.level_cap`, `chat.level_cap.pokemon`
+- Nové překladové klíče `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`
   a `chat.level_cap.battle` (s prefixem `cobblemon-trainers.`) v `en_us` a `fr_fr` a nový soubor `cs_cz`
   s kompletním českým překladem módu (v tykání).
 

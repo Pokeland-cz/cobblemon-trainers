@@ -149,12 +149,10 @@ object TrainerBattleIntro {
             // Asked once more at the last moment: nothing else should have reached this trainer
             // while the screen was up, but a second battle on the same party is what breaks the
             // first, so it is not worth leaving to "should".
-            if (TrainerBattleInteraction.isBusy(entry.npc, entry.player)) {
+            val taken = TrainerBattleInteraction.takenRefusal(entry.npc, entry.player, entry.definition)
+            if (taken != null) {
                 TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
-                entry.player.sendSystemMessage(
-                    TrainerBattleInteraction.busyRefusal(entry.npc, entry.definition)
-                        .withStyle(ChatFormatting.GRAY)
-                )
+                entry.player.sendSystemMessage(taken.withStyle(ChatFormatting.GRAY))
             } else {
                 TrainerBattleInteraction.openBattle(entry.npc, entry.player, entry.definition)
             }

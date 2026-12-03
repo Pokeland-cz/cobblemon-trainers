@@ -480,6 +480,14 @@ object TrainerCalls {
         pendingOrphans.clear()
     }
 
+    /**
+     * Whether this trainer came at someone else's call. A called trainer battles only the player
+     * who called them - see [matheo1712.cobbletrainers.battle.TrainerBattleInteraction.takenRefusal].
+     * A trainer nobody called (placed by a command or a spawner block) answers no.
+     */
+    fun isCalledByOther(npc: NPCEntity, player: ServerPlayer): Boolean =
+        callerOf(npc)?.let { it != player.uuid } ?: false
+
     /** The player a trainer was called by, read from the aspect applied at spawn time. */
     private fun callerOf(npc: NPCEntity): UUID? =
         npc.aspects.firstOrNull { it.startsWith(CobblemonTrainers.CALL_ASPECT_PREFIX) }

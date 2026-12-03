@@ -9,6 +9,7 @@ import com.cobblemon.mod.common.util.isInBattle
 import com.cobblemon.mod.common.util.party
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.dialogue.TrainerDialogue
+import matheo1712.cobbletrainers.trainers.TrainerCalls
 import matheo1712.cobbletrainers.trainers.TrainerDefinition
 import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import matheo1712.cobbletrainers.trainers.TrainerLock
@@ -217,9 +218,11 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
         fun startBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?) {
             // A player already in a battle is left to Cobblemon's own refusal, as before: the
             // trainer they would be told is busy may well be busy with them.
-            if (!player.isInBattle() && isBusy(npc, player)) {
-                player.sendSystemMessage(busyRefusal(npc, definition).withStyle(ChatFormatting.GRAY))
-                return
+            if (!player.isInBattle()) {
+                takenRefusal(npc, player, definition)?.let { refused ->
+                    player.sendSystemMessage(refused.withStyle(ChatFormatting.GRAY))
+                    return
+                }
             }
 
             // `vantrainers.healPlayer: before`. Not for a party over the level cap: that battle
@@ -265,12 +268,23 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             npc.battleIds.any { BattleRegistry.getBattle(it) != null } ||
                 TrainerBattleIntro.isHeldForAnother(npc, player)
 
-        /** What a player is told when [isBusy] turns them down. */
-        fun busyRefusal(npc: NPCEntity, definition: TrainerDefinition?): MutableComponent =
-            CobblemonTrainers.lang(
-                "chat.trainer_busy",
-                definition?.let { Component.translatable(it.name) } ?: npc.name
-            )
+        /**
+         * Why this trainer will not take [player] on because of someone else, or null when
+         * nobody else stands in the way:
+         * - a trainer called with the Battle Phone battles only the player who called them;
+         * - a trainer who is [isBusy] battles nobody new until that battle is over.
+         *
+         * Asked before [refusal] in the dialogue box, again in [startBattle], and once more when
+         * a versus screen ends.
+         */
+        fun takenRefusal(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?): MutableComponent? {
+            val name = definition?.let { Component.translatable(it.name) } ?: npc.name
+            return when {
+                TrainerCalls.isCalledByOther(npc, player) -> CobblemonTrainers.lang("chat.called_by_other", name)
+                isBusy(npc, player) -> CobblemonTrainers.lang("chat.trainer_busy", name)
+                else -> null
+            }
+        }
 
         /** The battle itself, with nothing left to decide. Also what an intro ends on. */
         fun openBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?) {
