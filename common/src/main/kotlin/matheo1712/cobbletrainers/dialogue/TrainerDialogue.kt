@@ -83,7 +83,13 @@ object TrainerDialogue {
         trainerId: ResourceLocation,
         definition: TrainerDefinition
     ) {
-        val refusal = TrainerBattleInteraction.refusal(player, trainerId, definition)
+        // Asked first: a trainer in someone else's battle is not one this player can fight,
+        // whatever else would have been said to them.
+        val refusal = if (TrainerBattleInteraction.isBusy(npc, player)) {
+            listOf(TrainerBattleInteraction.busyRefusal(npc, definition))
+        } else {
+            TrainerBattleInteraction.refusal(player, trainerId, definition)
+        }
         val pages = if (refusal.isEmpty()) {
             challengePages(npc, player, definition)
         } else {

@@ -103,6 +103,13 @@ object TrainerBattleIntro {
     /** Brings the deadline forward, for a player who has seen enough. */
     fun isPending(player: ServerPlayer): Boolean = pending.containsKey(player.uuid)
 
+    /**
+     * Whether this trainer's next battle already belongs to another player, whose versus screen
+     * is up. See [TrainerBattleInteraction.isBusy].
+     */
+    fun isHeldForAnother(npc: NPCEntity, player: ServerPlayer): Boolean =
+        pending.values.any { it.npc === npc && it.player.uuid != player.uuid }
+
     fun skip(player: ServerPlayer) {
         pending[player.uuid]?.ticksLeft = 1
     }
@@ -138,7 +145,20 @@ object TrainerBattleIntro {
 
         // Outside the iteration: opening a battle runs Cobblemon's own start handlers, and
         // those reach back into this mod.
-        ready.forEach { TrainerBattleInteraction.openBattle(it.npc, it.player, it.definition) }
+        ready.forEach { entry ->
+            // Asked once more at the last moment: nothing else should have reached this trainer
+            // while the screen was up, but a second battle on the same party is what breaks the
+            // first, so it is not worth leaving to "should".
+            if (TrainerBattleInteraction.isBusy(entry.npc, entry.player)) {
+                TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
+                entry.player.sendSystemMessage(
+                    TrainerBattleInteraction.busyRefusal(entry.npc, entry.definition)
+                        .withStyle(ChatFormatting.GRAY)
+                )
+            } else {
+                TrainerBattleInteraction.openBattle(entry.npc, entry.player, entry.definition)
+            }
+        }
     }
 
     /** Takes the theme back from a battle that is not going to happen, and says why. */

@@ -3,6 +3,7 @@ package matheo1712.cobbletrainers.battle
 import com.cobblemon.mod.common.api.npc.configuration.NPCInteractConfiguration
 import com.cobblemon.mod.common.battles.BattleBuilder
 import com.cobblemon.mod.common.battles.BattleFormat
+import com.cobblemon.mod.common.battles.BattleRegistry
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.util.isInBattle
 import com.cobblemon.mod.common.util.party
@@ -210,6 +211,13 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
          * [TrainerBattleIntro] watches for.
          */
         fun startBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?) {
+            // A player already in a battle is left to Cobblemon's own refusal, as before: the
+            // trainer they would be told is busy may well be busy with them.
+            if (!player.isInBattle() && isBusy(npc, player)) {
+                player.sendSystemMessage(busyRefusal(npc, definition).withStyle(ChatFormatting.GRAY))
+                return
+            }
+
             val format = battleFormatOf(definition?.battle?.format)
 
             partyRefusal(player, format)?.let { refused ->
@@ -226,6 +234,31 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
 
             openBattle(npc, player, definition)
         }
+
+        /**
+         * Whether this trainer is already taken by someone other than [player]: in a battle that
+         * is still open, or held back by another player's versus screen.
+         *
+         * Neither this mod nor Cobblemon's `pvn` used to ask, so a second player could open a
+         * battle against a trainer who was already fighting - a called trainer standing next to
+         * its caller most of all. Both battles then fought with the trainer's one party
+         * (`npc.party`, see TrainerSpawner: `getPartyForChallenge` hands every challenger that
+         * same store), and the first battle broke under the second.
+         *
+         * `battleIds` alone is not the answer: Cobblemon leaves a closed battle's id there for a
+         * few seconds after `end()`, and the registry drops it at once - so an id the registry no
+         * longer holds is no battle.
+         */
+        fun isBusy(npc: NPCEntity, player: ServerPlayer): Boolean =
+            npc.battleIds.any { BattleRegistry.getBattle(it) != null } ||
+                TrainerBattleIntro.isHeldForAnother(npc, player)
+
+        /** What a player is told when [isBusy] turns them down. */
+        fun busyRefusal(npc: NPCEntity, definition: TrainerDefinition?): MutableComponent =
+            CobblemonTrainers.lang(
+                "chat.trainer_busy",
+                definition?.let { Component.translatable(it.name) } ?: npc.name
+            )
 
         /** The battle itself, with nothing left to decide. Also what an intro ends on. */
         fun openBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?) {

@@ -1803,6 +1803,13 @@ Points à ne pas redécouvrir :
 - **La boîte d'adieu attend une seconde.** Sans ça elle s'ouvre par-dessus l'interface de combat
   qui affiche encore le résultat. Ce délai tient dans les cinq secondes que `TrainerCalls`
   laisse à un dresseur appelé avant de le renvoyer.
+- **Un dresseur déjà pris ne se défie pas.** `TrainerBattleInteraction.isBusy` - un combat
+  encore ouvert dans `BattleRegistry`, ou l'écran de versus d'un autre joueur - est demandé
+  avant `refusal` dans `greet`, puis refait dans `startBattle` et à la fin de l'intro. Ni le mod
+  ni le `pvn` de Cobblemon ne le demandaient : un second joueur ouvrait un combat contre un
+  dresseur déjà en combat (un dresseur appelé, le plus souvent), les deux combats jouaient avec
+  la même `npc.party` et le premier cassait. Ce garde reste hors de `refusal` parce que
+  `refusal` ne reçoit pas le NPC et que sa signature est visée par des mixins tiers.
 - **Un joueur déjà en combat ne reçoit pas de boîte** : `interact` va droit à `startBattle`, dont
   l'erreur Cobblemon dit mieux pourquoi rien ne se passe qu'un dialogue par-dessus le combat.
 - **Échapper depuis la page `accept` lance quand même le combat.** Le défi est accepté à ce
