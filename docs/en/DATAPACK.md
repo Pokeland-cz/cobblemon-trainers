@@ -155,6 +155,7 @@ Everything is optional: `{}` is a valid trainer, if not a very interesting one.
 | `notCallable` | `false` | `true` blocks Battle Phone calls ([details](SPAWNING.md)) |
 | `location` | - | [Where to find them, and calling them from the Battle Phone](SPAWNING.md) |
 | `cosmetics` | - | [What they wear and what they hold](COSMETICS.md) |
+| `vantrainers` | - | Level cap and healing of the player's party - Pokeland fork, see the [README](../../README.md) |
 
 **➜ The `location` block is covered in [SPAWNING.md](SPAWNING.md)**, with its conditions, its
 text and everything the mod does around a call. Declaring it is what makes a trainer callable;

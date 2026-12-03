@@ -1810,6 +1810,11 @@ Points à ne pas redécouvrir :
   dresseur déjà en combat (un dresseur appelé, le plus souvent), les deux combats jouaient avec
   la même `npc.party` et le premier cassait. Ce garde reste hors de `refusal` parce que
   `refusal` ne reçoit pas le NPC et que sa signature est visée par des mixins tiers.
+- **Le bloc `vantrainers` (fork Pokeland) reprend l'add-on VanTrainers**, sous son nom pour que
+  les datapacks écrits pour lui chargent tels quels : `TrainerPlayerRules` (modèle),
+  `TrainerLevelCap` (plafond, demandé en dernier dans `refusal` puis sur `BATTLE_STARTED_PRE`),
+  soin `before` dans `startBattle` - qui lève aussi `partyRefusal` - et soin `after` dans les
+  `onEndHandlers`. Les textures `vantrainers:textures/trainers/*.png` sont livrées dans le jar.
 - **Un joueur déjà en combat ne reçoit pas de boîte** : `interact` va droit à `startBattle`, dont
   l'erreur Cobblemon dit mieux pourquoi rien ne se passe qu'un dialogue par-dessus le combat.
 - **Échapper depuis la page `accept` lance quand même le combat.** Le défi est accepté à ce

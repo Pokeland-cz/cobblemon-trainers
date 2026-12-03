@@ -157,6 +157,7 @@ Tout est facultatif : `{}` donne un dresseur valide, quoique peu intéressant.
 | `notCallable` | `false` | `true` bloque l'appel depuis le Battle Phone ([détails](SPAWNING.md)) |
 | `location` | - | [Où le trouver, et l'appeler depuis le Battle Phone](SPAWNING.md) |
 | `cosmetics` | - | [Ce qu'il porte et ce qu'il tient](COSMETIQUES.md) |
+| `vantrainers` | - | Plafond de niveau et soin de l'équipe du joueur - fork Pokeland, voir le [README](../README.md) |
 
 **➜ Le bloc `location` est décrit dans [SPAWNING.md](SPAWNING.md)**, avec ses conditions, ses
 textes et tout ce que le mod fait autour d'un appel. Le déclarer suffit à rendre le dresseur

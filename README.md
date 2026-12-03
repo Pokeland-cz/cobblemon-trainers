@@ -6,8 +6,9 @@ This is the [Pokeland](https://github.com/Pokeland-cz) fork of
 [matheo-1712/cobblemon-trainers](https://github.com/matheo-1712/cobblemon-trainers), a Fabric and NeoForge
 mod for Minecraft 1.21.1 and Cobblemon 1.8 that adds configurable Pokémon trainers.
 
-The fork is based on upstream release **1.1.3** (tag `v1.1.3`, 30 October 2026) and adds only the fixes
-listed below. For the mod itself (datapack format, commands, Battle Phone), see the
+The fork is based on upstream release **1.1.3** (tag `v1.1.3`, 30 October 2026) and adds only the changes
+listed below.
+For the mod itself (datapack format, commands, Battle Phone), see the
 [upstream repository](https://github.com/matheo-1712/cobblemon-trainers) and the `docs/` folder.
 
 ## Changes from 1.1.3
@@ -30,13 +31,42 @@ counting down to a battle with them. The check runs:
 
 A player who is in a battle themselves still gets Cobblemon's own error, as before.
 
-The signatures of `refusal`, `partyRefusal` and `startBattle` haven't changed, so mods that hook into them
-with mixins keep working.
+### VanTrainers is built in
+
+The former **VanTrainers** add-on is now part of the mod. **Remove `vantrainers-*.jar`** from the server
+and the client: with both installed, the rules would be applied twice.
+
+A trainer file can contain a `vantrainers` block. It keeps the add-on's name, so existing datapacks load
+without any changes:
+
+```json
+"vantrainers": { "maxLevel": 60, "message": "...", "healPlayer": "after" }
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `maxLevel` | none | The trainer refuses a player with any party Pokémon above this level (a whole number, at least 1) |
+| `message` | built-in text | Custom first line of the refusal. A translation key or plain text; `%s` is replaced by the level cap |
+| `healPlayer` | `none` | Heals the player's party `before` the battle, `after` it, `both`, or `none` |
+
+How it behaves:
+
+- **Level cap:** instead of the greeting, the dialogue shows the refusal and lists the Pokémon over the
+  cap. If such a battle starts some other way, it is cancelled with *"Your party has a Pokémon above
+  level X."*
+- **`before`:** the party is healed when the battle starts, so the trainer doesn't refuse a party with
+  fainted Pokémon. A party over the level cap isn't healed.
+- **`after`:** the party is healed when the battle ends, whether it was won, lost or stopped.
+
+The skins `vantrainers:textures/trainers/<name>.png` of the eight Kanto gym leaders (Brock to Giovanni)
+are included in the jar.
 
 ### Other changes
 
 - The version is `1.1.3+pokeland.1`, so the jar can be told apart from the official release.
-- New translation key `cobblemon-trainers.chat.trainer_busy` (`en_us`, `fr_fr`).
+- New translation keys `chat.trainer_busy`, `chat.level_cap`, `chat.level_cap.pokemon` and
+  `chat.level_cap.battle` (prefix `cobblemon-trainers.`) in `en_us` and `fr_fr`, plus a new `cs_cz` file
+  with these keys in Czech.
 
 ## Building
 
@@ -61,7 +91,7 @@ Tohle je fork projektu [matheo-1712/cobblemon-trainers](https://github.com/mathe
 pro server [Pokeland](https://github.com/Pokeland-cz). Jde o mód pro Fabric a NeoForge (Minecraft 1.21.1,
 Cobblemon 1.8), který přidává nastavitelné Pokémon trenéry.
 
-Fork vychází z verze **1.1.3** (tag `v1.1.3`, 30. 10. 2026) a přidává jen opravy popsané níže. Informace
+Fork vychází z verze **1.1.3** (tag `v1.1.3`, 30. 10. 2026) a přidává jen změny popsané níže. Informace
 o samotném módu (formát datapacku, příkazy, Battle Phone) najdeš
 v [původním repozitáři](https://github.com/matheo-1712/cobblemon-trainers) a ve složce `docs/`.
 
@@ -84,13 +114,41 @@ screen) bitvy s ním. Kontrola proběhne:
 
 Hráč, který je sám v bitvě, dostane jako dřív chybovou hlášku Cobblemonu.
 
-Signatury metod `refusal`, `partyRefusal` a `startBattle` se nezměnily, takže módy, které se do nich
-napojují mixiny, fungují dál.
+### VanTrainers je součástí módu
+
+Bývalý doplněk **VanTrainers** je teď přímo v módu. **Odstraň `vantrainers-*.jar`** ze serveru
+i z klienta: kdyby byly nainstalované oba, pravidla by se uplatnila dvakrát.
+
+Soubor trenéra může obsahovat blok `vantrainers`. Má stejný název jako dřív, takže stávající datapacky se
+načtou beze změn:
+
+```json
+"vantrainers": { "maxLevel": 60, "message": "...", "healPlayer": "after" }
+```
+
+| Pole | Výchozí | Význam |
+|---|---|---|
+| `maxLevel` | žádný | Trenér odmítne hráče, který má v týmu Pokémona nad tímto levelem (celé číslo, aspoň 1) |
+| `message` | vestavěný text | Vlastní první řádek odmítnutí. Překladový klíč nebo prostý text; `%s` se nahradí limitem levelu |
+| `healPlayer` | `none` | Vyléčí hráčův tým před bitvou (`before`), po ní (`after`), obojí (`both`), nebo nic (`none`) |
+
+Jak se to chová:
+
+- **Limit levelu:** dialog místo pozdravu ukáže odmítnutí a vypíše Pokémony nad limitem. Pokud by taková
+  bitva začala jinou cestou, zruší se s hláškou *„Tvůj tým obsahuje Pokémona nad levelem X."*
+- **`before`:** tým se vyléčí na začátku bitvy, takže trenér neodmítne hráče s omdlelými Pokémony. Tým
+  nad limitem levelu se nevyléčí.
+- **`after`:** tým se vyléčí po skončení bitvy, ať hráč vyhrál, prohrál, nebo byla bitva zastavena.
+
+Skiny `vantrainers:textures/trainers/<jméno>.png` osmi vedoucích gymů z Kanta (Brock až Giovanni) jsou
+přibalené v jaru.
 
 ### Další změny
 
 - Verze je `1.1.3+pokeland.1`, aby šel jar rozeznat od oficiálního vydání.
-- Nový překladový klíč `cobblemon-trainers.chat.trainer_busy` (`en_us`, `fr_fr`).
+- Nové překladové klíče `chat.trainer_busy`, `chat.level_cap`, `chat.level_cap.pokemon`
+  a `chat.level_cap.battle` (s prefixem `cobblemon-trainers.`) v `en_us` a `fr_fr` a nový soubor `cs_cz`
+  s těmito klíči v češtině.
 
 ## Sestavení
 

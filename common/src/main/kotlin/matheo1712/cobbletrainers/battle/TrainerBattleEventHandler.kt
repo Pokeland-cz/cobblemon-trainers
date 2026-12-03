@@ -9,6 +9,7 @@ import com.cobblemon.mod.common.battles.BattleRegistry
 import com.cobblemon.mod.common.battles.actor.PlayerBattleActor
 import com.cobblemon.mod.common.entity.npc.NPCBattleActor
 import com.cobblemon.mod.common.entity.npc.NPCEntity
+import com.cobblemon.mod.common.util.party
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.advancement.TrainerDefeatedTrigger
 import matheo1712.cobbletrainers.dialogue.TrainerDialogue
@@ -34,6 +35,12 @@ object TrainerBattleEventHandler {
 
     /** Registers the listeners. Called from [matheo1712.cobbletrainers.CobblemonTrainers.onInitialize]. */
     fun register() {
+        // The level cap of `vantrainers.maxLevel`, for a battle that reaches Cobblemon without
+        // going through the dialogue box - or with a party changed since.
+        CobblemonEvents.BATTLE_STARTED_PRE.subscribe { event ->
+            TrainerLevelCap.onBattleStartPre(event)
+        }
+
         CobblemonEvents.BATTLE_STARTED_POST.subscribe { event ->
             handleBattleStart(event.battle)
         }
@@ -99,6 +106,13 @@ object TrainerBattleEventHandler {
             // handlers before BATTLE_VICTORY is emitted, so the farewell box does not exist
             // yet - TrainerCalls waits on TrainerDialogue.isTalking rather than on this.
             TrainerCalls.dismissAfterBattle(npc)
+            // `vantrainers.healPlayer: after`, however the battle ended. On the next tick: the
+            // battle is still tearing down its Pokémon while these handlers run.
+            if (definition.vantrainers.heal().after) {
+                ended.actors.filterIsInstance<PlayerBattleActor>().mapNotNull { it.entity }.forEach { player ->
+                    player.server.execute { player.party().heal() }
+                }
+            }
         }
 
         // `messages.start` is not broadcast here any more: the trainer says it in their own

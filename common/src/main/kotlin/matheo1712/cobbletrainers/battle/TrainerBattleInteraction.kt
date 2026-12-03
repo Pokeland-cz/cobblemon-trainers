@@ -145,9 +145,13 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             val missing = TrainerLock.unmet(player, trainerId, definition)
             if (missing.isNotEmpty()) return TrainerLock.refusalLines(definition, missing)
 
-            partyRefusal(player, battleFormatOf(definition.battle.format))?.let { return listOf(it) }
+            // A trainer who heals the challenger before the battle does not care what state
+            // their party is in now: the heal in startBattle comes before anything is counted.
+            if (!definition.vantrainers.heal().before) {
+                partyRefusal(player, battleFormatOf(definition.battle.format))?.let { return listOf(it) }
+            }
 
-            return emptyList()
+            return TrainerLevelCap.refusal(player, definition)
         }
 
         /**
@@ -216,6 +220,14 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             if (!player.isInBattle() && isBusy(npc, player)) {
                 player.sendSystemMessage(busyRefusal(npc, definition).withStyle(ChatFormatting.GRAY))
                 return
+            }
+
+            // `vantrainers.healPlayer: before`. Not for a party over the level cap: that battle
+            // is about to be refused, and a refusal must not leave a free heal behind.
+            if (definition != null && definition.vantrainers.heal().before && !player.isInBattle() &&
+                TrainerLevelCap.overLimit(player, definition).isEmpty()
+            ) {
+                player.party().heal()
             }
 
             val format = battleFormatOf(definition?.battle?.format)

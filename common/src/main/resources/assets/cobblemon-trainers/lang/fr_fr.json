@@ -94,6 +94,9 @@
 
   "cobblemon-trainers.chat.already_defeated": "%s a déjà été battu et ne prend pas de revanche.",
   "cobblemon-trainers.chat.trainer_busy": "%s est déjà en combat avec quelqu'un d'autre. Attends la fin de ce combat.",
+  "cobblemon-trainers.chat.level_cap": "%s ne combat que des Pokémon jusqu'au niveau %s.",
+  "cobblemon-trainers.chat.level_cap.pokemon": "- %s (niveau %s)",
+  "cobblemon-trainers.chat.level_cap.battle": "Ton équipe contient un Pokémon au-dessus du niveau %s.",
 
   "cobblemon-trainers.chat.locked": "%s ne veut pas encore te combattre.",
 

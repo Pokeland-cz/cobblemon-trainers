@@ -47,7 +47,9 @@ data class TrainerDefinition(
     val requires: TrainerRequirements? = null,
     val notCallable: Boolean = false,
     val location: TrainerLocation? = null,
-    val cosmetics: TrainerCosmetics = TrainerCosmetics()
+    val cosmetics: TrainerCosmetics = TrainerCosmetics(),
+    /** Level cap and healing of the challenger's party. Pokeland fork only. */
+    val vantrainers: TrainerPlayerRules = TrainerPlayerRules()
 ) {
 
     /** The requirements to challenge this trainer, or null when it declares none that matter. */
@@ -71,6 +73,7 @@ data class TrainerDefinition(
         progress.validate(id)
         location?.validate(id)
         cosmetics.validate(id)
+        vantrainers.validate(id)
     }
 }
 

@@ -1,0 +1,6 @@
+{
+  "cobblemon-trainers.chat.trainer_busy": "%s už bojuje s někým jiným. Počkej, až ten souboj skončí.",
+  "cobblemon-trainers.chat.level_cap": "%s bojuje jen s Pokémony do levelu %s.",
+  "cobblemon-trainers.chat.level_cap.pokemon": "- %s (level %s)",
+  "cobblemon-trainers.chat.level_cap.battle": "Tvůj tým obsahuje Pokémona nad levelem %s."
+}
