@@ -66,7 +66,7 @@ are included in the jar.
 - The version is `1.1.3+pokeland.1`, so the jar can be told apart from the official release.
 - New translation keys `chat.trainer_busy`, `chat.level_cap`, `chat.level_cap.pokemon` and
   `chat.level_cap.battle` (prefix `cobblemon-trainers.`) in `en_us` and `fr_fr`, plus a new `cs_cz` file
-  with these keys in Czech.
+  with a complete Czech translation of the mod (informal address).
 
 ## Building
 
@@ -148,7 +148,7 @@ přibalené v jaru.
 - Verze je `1.1.3+pokeland.1`, aby šel jar rozeznat od oficiálního vydání.
 - Nové překladové klíče `chat.trainer_busy`, `chat.level_cap`, `chat.level_cap.pokemon`
   a `chat.level_cap.battle` (s prefixem `cobblemon-trainers.`) v `en_us` a `fr_fr` a nový soubor `cs_cz`
-  s těmito klíči v češtině.
+  s kompletním českým překladem módu (v tykání).
 
 ## Sestavení
 
