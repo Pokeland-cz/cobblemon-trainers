@@ -70,6 +70,46 @@ const Validate = (() => {
     }
 
     const battle = doc.battle || {};
+
+    const progress = doc.progress || {};
+    if (progress.cooldown && !/^\s*(\d+\s*[dhmsDHMS]?\s*)+$/.test(progress.cooldown)) {
+      say(found, 'error',
+        'Délai illisible : ' + progress.cooldown + '. Il s’écrit 90s, 30m, 24h ou 1d 12h - sinon il n’y a pas de délai.',
+        'Unreadable cooldown: ' + progress.cooldown + '. It is written 90s, 30m, 24h or 1d 12h - otherwise there is none.');
+    }
+    if (progress.cooldown && progress.rematch === 'never') {
+      say(found, 'warn',
+        'Le délai ne fait rien sans revanche : un dresseur battu ne se recombat jamais.',
+        'The cooldown does nothing without rematches: a beaten trainer is never fought again.');
+    }
+
+    const teamPool = doc.teamPool;
+    if (teamPool) {
+      const pools = teamPool.pools || [];
+      if (!(teamPool.sets || []).length && !pools.length) {
+        say(found, 'warn',
+          'L’équipe aléatoire n’a ni sets ni pools : le dresseur garde une équipe fixe.',
+          'The random team has neither sets nor pools: the trainer keeps a fixed team.');
+      }
+      pools.forEach((pool) => {
+        if (!/^([a-z0-9_.-]+:)?[a-z0-9_.\-/]+$/.test(String(pool).trim().toLowerCase())) {
+          say(found, 'error',
+            'Pool illisible : ' + pool + '. Il s’écrit factory/ou ou mon_pack:eau.',
+            'Unreadable pool: ' + pool + '. It is written factory/ou or my_pack:water.');
+        }
+      });
+      if ((teamPool.types || []).length && !pools.length) {
+        say(found, 'warn',
+          'Les types ne filtrent que les pools, et ce dresseur n’en nomme aucun.',
+          'Types only filter pools, and this trainer names none.');
+      }
+      if (battle.healParty === false) {
+        say(found, 'info',
+          'Avec une équipe aléatoire, « Soigner son équipe » désactivé ne fait rien : chaque combat a une équipe neuve.',
+          'With a random team, turning off “Heal its party” does nothing: every battle has a fresh team.');
+      }
+    }
+
     (battle.gimmicks || []).forEach((gimmick) => {
       if (gimmick === 'dynamax') {
         say(found, 'error',

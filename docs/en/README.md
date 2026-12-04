@@ -43,6 +43,7 @@ ones from your packs.
 | Know where to put my pack | [Where to put the pack](DATAPACK.md#where-to-put-the-pack) |
 | See every JSON field | [Field reference](DATAPACK.md#field-reference) |
 | Paste in a Showdown team | [The team format](DATAPACK.md#the-team-format) |
+| Change the team every battle | [Random team](DATAPACK.md#random-team) |
 | Use a regional form or a fakemon | [The `Aspects:` line](DATAPACK.md#the-aspects-line) |
 | Give a trainer a skin | [Skins](DATAPACK.md#skins) |
 | Use a custom trainer model | [Example pack](../../examples/custom_model/README.en.md) |

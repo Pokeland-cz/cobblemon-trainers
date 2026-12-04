@@ -8,7 +8,6 @@ import com.google.gson.GsonBuilder
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.battle.TrainerBattleIntro
 import matheo1712.cobbletrainers.intro.TrainerIntro
-import matheo1712.cobbletrainers.parser.ShowdownTeamParser
 import matheo1712.cobbletrainers.trainers.TrainerDefinition
 import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import net.minecraft.network.RegistryFriendlyByteBuf
@@ -74,7 +73,7 @@ object BattleIntroNetworking {
                 trainerName = definition.name,
                 category = category,
                 level = definition.battle.level,
-                teamSize = ShowdownTeamParser.countPokemon(definition.team),
+                teamSize = definition.displayedTeamSize(),
                 npcId = npc.id,
                 scene = intro,
                 // Only a scene that draws one pays for building it - and only such a scene ever

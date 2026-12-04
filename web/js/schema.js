@@ -129,7 +129,10 @@ const SCHEMA = (() => {
       { k: 'hideAfterDefeat', t: 'bool', def: false,
         l: t('Masquer après une victoire', 'Hide after defeat'),
         h: t('Masque ce dresseur dans le Battle Phone des joueurs qui l’ont vaincu. Les victoires restent enregistrées et les règles de revanche restent applicables.',
-             'Hides this trainer in the Battle Phone for players who defeated them. Victories stay recorded and rematch rules still apply.') }
+             'Hides this trainer in the Battle Phone for players who defeated them. Victories stay recorded and rematch rules still apply.') },
+      { k: 'cooldown', t: 'str', def: '', l: t('Délai après une victoire', 'Cooldown after a win'),
+        h: t('Temps réel avant de pouvoir le recombattre ou l’appeler : 90s, 30m, 24h, 1d 12h. Une défaite ne compte pas.',
+             'Real time before he can be fought or called again: 90s, 30m, 24h, 1d 12h. A loss does not count.') }
     ]
   };
 
@@ -298,6 +301,43 @@ const SCHEMA = (() => {
     ]
   };
 
+  const TEAM_POOL = {
+    k: 'teamPool', t: 'group', doc: 'DATAPACK.md#équipe-aléatoire',
+    l: t('Équipe aléatoire', 'Random team'),
+    h: t('Une nouvelle équipe tirée avant chaque combat : l’onglet Équipe reste le noyau fixe, le pool la complète. Les sets propres au dresseur (sets) s’écrivent dans l’onglet JSON.',
+         'A new team drawn before every battle: the Team tab stays the fixed core, the pool fills it up. The trainer’s own sets (sets) are written in the JSON tab.'),
+    fields: [
+      { k: 'size', t: 'num', int: true, def: 6, min: 1, max: 6, l: t('Taille', 'Size'),
+        h: t('Équipe fixe comprise.', 'Fixed team included.') },
+      { k: 'pools', t: 'strlist', def: [], l: t('Pools', 'Pools'),
+        h: t('factory/uber, factory/ou, factory/uu, factory/ru, factory/nu, factory/pu, factory/lc, factory/bss - ou mon_pack:eau.',
+             'factory/uber, factory/ou, factory/uu, factory/ru, factory/nu, factory/pu, factory/lc, factory/bss - or my_pack:water.') },
+      { k: 'types', t: 'tags', def: [], l: t('Types', 'Types'),
+        h: t('Ne garde des pools que les Pokémon d’au moins un de ces types.',
+             'Keeps only the pool Pokémon of at least one of these types.'),
+        options: [
+          ['normal', t('Normal', 'Normal')],
+          ['fire', t('Feu', 'Fire')],
+          ['water', t('Eau', 'Water')],
+          ['grass', t('Plante', 'Grass')],
+          ['electric', t('Électrik', 'Electric')],
+          ['ice', t('Glace', 'Ice')],
+          ['fighting', t('Combat', 'Fighting')],
+          ['poison', t('Poison', 'Poison')],
+          ['ground', t('Sol', 'Ground')],
+          ['flying', t('Vol', 'Flying')],
+          ['psychic', t('Psy', 'Psychic')],
+          ['bug', t('Insecte', 'Bug')],
+          ['rock', t('Roche', 'Rock')],
+          ['ghost', t('Spectre', 'Ghost')],
+          ['dragon', t('Dragon', 'Dragon')],
+          ['dark', t('Ténèbres', 'Dark')],
+          ['steel', t('Acier', 'Steel')],
+          ['fairy', t('Fée', 'Fairy')]
+        ] }
+    ]
+  };
+
   const TRAINER = [
     { k: 'name', t: 'str', def: 'Trainer', doc: 'DATAPACK.md#tous-les-champs', l: t('Nom', 'Name'),
       h: t('Affiche au-dessus du dresseur. Une cle de traduction marche aussi.',
@@ -305,7 +345,7 @@ const SCHEMA = (() => {
     { k: 'notCallable', t: 'bool', def: false, doc: 'SPAWNING.md', l: t('Pas appelable', 'Cannot be called'),
       h: t('true bloque uniquement l’appel depuis le Battle Phone. Les commandes et le bloc de spawn restent utilisables.',
            'true blocks Battle Phone calls only. Commands and the trainer spawner block still work.') },
-    REQUIRES, SKIN, BATTLE, MESSAGES, PROGRESS, REWARDS, LOCATION, COSMETICS, ENTITY, VANTRAINERS
+    REQUIRES, SKIN, BATTLE, TEAM_POOL, MESSAGES, PROGRESS, REWARDS, LOCATION, COSMETICS, ENTITY, VANTRAINERS
   ];
 
   const CATEGORY = [

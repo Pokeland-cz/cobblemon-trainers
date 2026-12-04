@@ -6,6 +6,7 @@ import matheo1712.cobbletrainers.intro.TrainerIntros
 import matheo1712.cobbletrainers.battle.TrainerBattleInteraction
 import matheo1712.cobbletrainers.battle.TrainerBattleMusic
 import matheo1712.cobbletrainers.battle.ai.TrainerGimmicks
+import matheo1712.cobbletrainers.parser.ShowdownTeamParser
 import net.minecraft.resources.ResourceLocation
 
 /**
@@ -25,7 +26,10 @@ import net.minecraft.resources.ResourceLocation
  *
  * @param name Display name shown above the trainer.
  * @param skin Skin configuration.
- * @param team Showdown-formatted team, one Pokémon per entry.
+ * @param team Showdown-formatted team, one Pokémon per entry. With a [teamPool], the core that
+ *   is fielded in every battle.
+ * @param teamPool Where the rest of the team is drawn from, anew before every battle. Null - the
+ *   default - is a trainer who always fields [team].
  * @param battle How the fight goes.
  * @param messages What the trainer says.
  * @param progress What a victory over this trainer is worth, and for how long.
@@ -42,6 +46,7 @@ data class TrainerDefinition(
     val name: String = "Trainer",
     val skin: TrainerSkin = TrainerSkin(),
     val team: List<String> = emptyList(),
+    val teamPool: TrainerTeamPool? = null,
     val battle: TrainerBattleSettings = TrainerBattleSettings(),
     val messages: TrainerMessages = TrainerMessages(),
     val progress: TrainerProgressRules = TrainerProgressRules(),
@@ -64,6 +69,13 @@ data class TrainerDefinition(
      */
     fun callable(): Boolean = !notCallable
 
+    /** Whether this trainer draws a new team before every battle. */
+    fun isRandom(): Boolean = teamPool?.isEmpty == false
+
+    /** How many Pokémon a listing announces: the drawn size for a random trainer. */
+    fun displayedTeamSize(): Int =
+        if (isRandom()) teamPool!!.clampedSize else ShowdownTeamParser.countPokemon(team)
+
     /**
      * Logs the values that are words rather than numbers and were not recognised. Gson has no
      * opinion on them, so an unnoticed typo would silently pick the default - once at load is
@@ -77,6 +89,7 @@ data class TrainerDefinition(
         location?.validate(id)
         cosmetics.validate(id)
         vantrainers.validate(id)
+        teamPool?.validate(id, this)
         if (!messages.hit.isNullOrBlank() && !entity.invulnerable) {
             CobblemonTrainers.LOGGER.warn(
                 "Trainer {}: messages.hit is only said by an invulnerable trainer. Set entity.invulnerable to true, or remove it.",
@@ -205,8 +218,17 @@ data class TrainerProgressRules(
     val rematch: String = REMATCH_UNLIMITED,
     val listed: Boolean = true,
     /** Hide from a player's Battle Phone after their victory; keep progress and rematch rules. */
-    val hideAfterDefeat: Boolean = false
+    val hideAfterDefeat: Boolean = false,
+    /**
+     * How long a player who beat this trainer waits before battling or calling them again, in
+     * real time: `30m`, `24h`, `1d 12h`. Empty - the default - is no wait. See [TrainerCooldown].
+     */
+    val cooldown: String = ""
 ) {
+
+    /** [cooldown] in milliseconds, 0 for none or for a value [validate] has already flagged. */
+    val cooldownMillis: Long
+        get() = TrainerCooldown.parse(cooldown) ?: 0L
 
     /** False only for the exact word `never`; an unknown value keeps the permissive default. */
     val allowsRematch: Boolean
@@ -214,6 +236,18 @@ data class TrainerProgressRules(
 
     fun validate(id: ResourceLocation) {
         warnUnknown(id, "progress.rematch", rematch, REMATCH_UNLIMITED, REMATCH_NEVER)
+        if (cooldown.isNotBlank() && TrainerCooldown.parse(cooldown) == null) {
+            CobblemonTrainers.LOGGER.warn(
+                "Trainer {}: progress.cooldown '{}' is not a duration, so there is no cooldown. Write it like 90s, 30m, 24h or 1d 12h.",
+                id, cooldown
+            )
+        }
+        if (cooldownMillis > 0 && !allowsRematch) {
+            CobblemonTrainers.LOGGER.warn(
+                "Trainer {}: progress.cooldown does nothing with rematch \"never\" - a beaten trainer is never fought again.",
+                id
+            )
+        }
     }
 
     companion object {

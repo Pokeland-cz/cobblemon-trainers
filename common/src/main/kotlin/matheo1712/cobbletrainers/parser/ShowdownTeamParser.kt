@@ -118,6 +118,9 @@ object ShowdownTeamParser {
         val nickname: String?,
         val heldItem: String?
     ) {
+        /** The species, as Cobblemon names it - the first word of [properties]. */
+        val species: String get() = properties.substringBefore(' ')
+
         fun toProperties(): PokemonProperties {
             val parsed = PokemonProperties.parse(properties)
             nickname?.let { parsed.nickname = Component.literal(it) }

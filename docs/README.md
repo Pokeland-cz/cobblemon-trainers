@@ -42,6 +42,7 @@ Phone sous leur propre onglet, à côté de ceux de tes packs.
 | Savoir où poser mon pack | [Où poser le pack](DATAPACK.md#où-poser-le-pack) |
 | La liste de tous les champs JSON | [Tous les champs](DATAPACK.md#tous-les-champs) |
 | Coller une équipe Showdown | [Le format d'équipe](DATAPACK.md#le-format-déquipe) |
+| Changer d'équipe à chaque combat | [Équipe aléatoire](DATAPACK.md#équipe-aléatoire) |
 | Une forme régionale, un fakemon | [La ligne `Aspects:`](DATAPACK.md#la-ligne-aspects) |
 | Donner un skin à un dresseur | [Skins](DATAPACK.md#skins) |
 | Utiliser un modèle de dresseur personnalisé | [Pack d'exemple](../examples/custom_model/README.md) |

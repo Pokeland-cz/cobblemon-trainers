@@ -185,6 +185,11 @@ object TrainerCalls {
             return
         }
 
+        TrainerCooldown.refusal(player, trainerId, definition)?.let { refused ->
+            deny(player, refused)
+            return
+        }
+
         // Refused rather than silently orphaning the previous one: dismiss() rightly refuses to
         // remove a trainer mid-battle, so overwriting the record here would leave an entity
         // nothing tracks any more - and it would never be sent home.

@@ -174,8 +174,12 @@ object TrainerBattleEventHandler {
         if (players.isEmpty()) return
 
         val progress = TrainerProgress.of(players.first().server)
+        val now = System.currentTimeMillis()
         players.forEach { player ->
             val firstWin = progress.recordVictory(trainerId, player.uuid)
+            // A won battle, and only that, starts `progress.cooldown` - not `/defeat`, which is a
+            // test tool, and not a loss, which the player may try again straight away.
+            progress.recordWinTime(trainerId, player.uuid, now)
             // After the record, never before: a `count` condition scores itself on it.
             TrainerDefeatedTrigger.trigger(player, trainerId)
 

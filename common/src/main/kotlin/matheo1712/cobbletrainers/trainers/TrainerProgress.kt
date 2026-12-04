@@ -30,6 +30,22 @@ class TrainerProgress : SavedData() {
     /** Trainer ID -> UUIDs of the players who have beaten it. */
     private val defeatedBy = mutableMapOf<ResourceLocation, MutableSet<UUID>>()
 
+    /**
+     * Trainer ID -> player -> when that player last beat it, in epoch milliseconds. Kept apart
+     * from [defeatedBy] and written for every won battle, whatever the trainer's cooldown says
+     * today: a pack that adds `progress.cooldown` later applies it to the wins already on file.
+     */
+    private val lastWin = mutableMapOf<ResourceLocation, MutableMap<UUID, Long>>()
+
+    /** Notes when [player] last beat [trainer], which is what [TrainerCooldown] counts from. */
+    fun recordWinTime(trainer: ResourceLocation, player: UUID, at: Long) {
+        lastWin.getOrPut(trainer) { mutableMapOf() }[player] = at
+        setDirty()
+    }
+
+    /** When [player] last beat [trainer] in a battle, or null for never. */
+    fun lastWinTime(trainer: ResourceLocation, player: UUID): Long? = lastWin[trainer]?.get(player)
+
     fun hasDefeated(trainer: ResourceLocation, player: UUID): Boolean =
         defeatedBy[trainer]?.contains(player) == true
 
@@ -57,6 +73,11 @@ class TrainerProgress : SavedData() {
      * @return true when there was something to forget.
      */
     fun forgetVictory(trainer: ResourceLocation, player: UUID): Boolean {
+        // The cooldown goes with the victory: a reset is a player who has not beaten them yet.
+        lastWin[trainer]?.let { times ->
+            if (times.remove(player) != null) setDirty()
+            if (times.isEmpty()) lastWin.remove(trainer)
+        }
         val players = defeatedBy[trainer] ?: return false
         if (!players.remove(player)) return false
         if (players.isEmpty()) defeatedBy.remove(trainer)
@@ -73,6 +94,15 @@ class TrainerProgress : SavedData() {
             entries.put(trainer.toString(), list)
         }
         tag.put(DEFEATED_KEY, entries)
+
+        val times = CompoundTag()
+        lastWin.forEach { (trainer, players) ->
+            if (players.isEmpty()) return@forEach
+            val perPlayer = CompoundTag()
+            players.forEach { (player, at) -> perPlayer.putLong(player.toString(), at) }
+            times.put(trainer.toString(), perPlayer)
+        }
+        tag.put(LAST_WIN_KEY, times)
         return tag
     }
 
@@ -81,6 +111,7 @@ class TrainerProgress : SavedData() {
         private const val FILE_NAME = "cobblemon_trainers_progress"
 
         private const val DEFEATED_KEY = "defeated"
+        private const val LAST_WIN_KEY = "last_win"
 
         /**
          * The data fixer type is only consulted when the saved version is older than the
@@ -112,6 +143,16 @@ class TrainerProgress : SavedData() {
                 val players = entries.getList(key, Tag.TAG_STRING.toInt())
                     .mapNotNull { parseUuid(it.asString) }
                 if (players.isNotEmpty()) progress.defeatedBy[trainer] = players.toMutableSet()
+            }
+
+            val times = tag.getCompound(LAST_WIN_KEY)
+            for (key in times.allKeys) {
+                val trainer = ResourceLocation.tryParse(key) ?: continue
+                val perPlayer = times.getCompound(key)
+                val read = perPlayer.allKeys.mapNotNull { raw ->
+                    parseUuid(raw)?.let { it to perPlayer.getLong(raw) }
+                }.toMap(mutableMapOf())
+                if (read.isNotEmpty()) progress.lastWin[trainer] = read
             }
 
             return progress

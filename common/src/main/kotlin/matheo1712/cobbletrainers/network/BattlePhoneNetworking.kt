@@ -10,6 +10,7 @@ import matheo1712.cobbletrainers.trainers.TrainerDefinition
 import matheo1712.cobbletrainers.trainers.TrainerCosmetics
 import matheo1712.cobbletrainers.trainers.TrainerTrinkets
 import matheo1712.cobbletrainers.trainers.TrainerCalls
+import matheo1712.cobbletrainers.trainers.TrainerCooldown
 import matheo1712.cobbletrainers.trainers.TrainerLock
 import matheo1712.cobbletrainers.trainers.TrainerPlace
 import matheo1712.cobbletrainers.trainers.TrainerProgress
@@ -88,7 +89,7 @@ object BattlePhoneNetworking {
                 id = id.toString(),
                 name = definition.name,
                 level = definition.battle.level,
-                teamSize = ShowdownTeamParser.countPokemon(definition.team),
+                teamSize = definition.displayedTeamSize(),
                 defeated = defeated,
                 rematch = definition.progress.allowsRematch,
                 requirements = missing,
@@ -101,7 +102,8 @@ object BattlePhoneNetworking {
                 // Through the same resolution that hands them over, so the fiche can never
                 // advertise a reward the player would not actually receive - which is also why
                 // it is told whether beating this trainer would still be a first win.
-                rewards = TrainerRewards.preview(definition.rewards, player.registryAccess(), firstWin = !defeated)
+                rewards = TrainerRewards.preview(definition.rewards, player.registryAccess(), firstWin = !defeated),
+                cooldown = TrainerCooldown.remaining(player, id, definition)
             )
         }
 
@@ -200,7 +202,26 @@ object BattlePhoneNetworking {
     /** Server thread only, like every caller of [teamOf]. */
     private val teamCache = ReloadCache<ResourceLocation, List<TrainerTeamMember>>()
 
-    private fun buildTeam(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> =
+    private fun buildTeam(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> {
+        // A trainer who draws a new team every battle has no team to show, and showing the pool
+        // would hand out what the next battle may hold. A row of Ditto says "anything" instead.
+        if (definition.isRandom()) {
+            return List(definition.teamPool!!.clampedSize) {
+                TrainerTeamMember(
+                    species = RANDOM_TEAM_SPECIES,
+                    aspects = emptyList(),
+                    level = definition.battle.level,
+                    nickname = ""
+                )
+            }
+        }
+        return fixedTeam(definition, trainerId)
+    }
+
+    /** What a random trainer's team slots show. */
+    private const val RANDOM_TEAM_SPECIES = "cobblemon:ditto"
+
+    private fun fixedTeam(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> =
         TrainerSpawner.preparedTeam(definition).map { it.toProperties() }.mapNotNull { properties ->
             if (properties.level == null) properties.level = definition.battle.level
             try {
@@ -247,6 +268,9 @@ object BattlePhoneNetworking {
  *   reward that would not survive being handed over never reaches the fiche. Each carries
  *   whether it drops once and whether it is still owed: a claimed trophy is marked on the fiche
  *   rather than dropped from it, and the server is the only side that decides which it is.
+ * @param cooldown Milliseconds this player still waits before facing the trainer again, as of
+ *   when the listing was built - see [matheo1712.cobbletrainers.trainers.TrainerCooldown]. The
+ *   screen counts it down itself, and the server decides again when the button is pressed.
  */
 data class BattlePhoneEntry(
     val id: String,
@@ -262,7 +286,8 @@ data class BattlePhoneEntry(
     val cosmetics: TrainerCosmetics = TrainerCosmetics(),
     val callable: Boolean,
     val music: String? = null,
-    val rewards: List<RewardPreview>
+    val rewards: List<RewardPreview>,
+    val cooldown: Long = 0L
 ) {
 
     /** A trainer this player may not challenge yet. */
@@ -328,8 +353,9 @@ data class OpenBattlePhonePayload(
 
     companion object {
         val TYPE: CustomPacketPayload.Type<OpenBattlePhonePayload> =
-            // v2 added the registry generation; see TrainerSkinPayload for why the id moves.
-            CustomPacketPayload.Type(CobblemonTrainers.id("open_battle_phone_v2"))
+            // v2 added the registry generation, v3 the cooldown; see TrainerSkinPayload for why
+            // the id moves.
+            CustomPacketPayload.Type(CobblemonTrainers.id("open_battle_phone_v3"))
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, OpenBattlePhonePayload> =
             CustomPacketPayload.codec(
@@ -356,6 +382,7 @@ data class OpenBattlePhonePayload(
                             buf.writeBoolean(it.once)
                             buf.writeBoolean(it.due)
                         }
+                        buf.writeVarLong(entry.cooldown)
                     }
                     buf.writeUtf(payload.color)
                     buf.writeVarInt(payload.generation)
@@ -385,7 +412,8 @@ data class OpenBattlePhonePayload(
                                         once = buf.readBoolean(),
                                         due = buf.readBoolean()
                                     )
-                                }
+                                },
+                                cooldown = buf.readVarLong()
                             )
                         },
                         buf.readUtf(),

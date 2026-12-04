@@ -1,0 +1,40 @@
+{
+  "name": "Kamenný mistr Brok",
+  "skin": {
+    "type": "player_username",
+    "value": "Notch"
+  },
+  "battle": {
+    "level": 100,
+    "format": "singles",
+    "difficulty": 5,
+    "intro": "bw"
+  },
+  "messages": {
+    "greeting": "Skála se nehne. Ani moje sestava není nikdy stejná - troufneš si?",
+    "start": "Tak pojď. Rozbiju tě jako štěrk.",
+    "decline": "Kámen počká. Vrať se, až budeš tvrdší.",
+    "win": "Rozdrobil jsi mě... Příště přinesu jiné kameny.",
+    "lose": "Pevný základ vítězí. Zkus to znovu."
+  },
+  "team": [
+    "Tyranitar @ Lum Berry\nAbility: Sand Stream\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Dragon Dance\n- Stone Edge\n- Knock Off\n- Earthquake"
+  ],
+  "teamPool": {
+    "size": 6,
+    "sets": [
+      "Garganacl @ Leftovers\nAbility: Purifying Salt\nEVs: 252 HP / 4 Def / 252 SpD\nCareful Nature\n- Salt Cure\n- Recover\n- Stealth Rock\n- Protect",
+      "Glimmora @ Focus Sash\nAbility: Toxic Debris\nEVs: 252 SpA / 4 SpD / 252 Spe\nTimid Nature\n- Mortal Spin\n- Stealth Rock\n- Power Gem\n- Earth Power",
+      "Kleavor @ Choice Scarf\nAbility: Sharpness\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Stone Axe\n- X-Scissor\n- Close Combat\n- U-turn",
+      "Aerodactyl @ Focus Sash\nAbility: Unnerve\nEVs: 252 Atk / 4 SpD / 252 Spe\nJolly Nature\n- Stealth Rock\n- Taunt\n- Stone Edge\n- Dual Wingbeat",
+      "Barbaracle @ White Herb\nAbility: Tough Claws\nEVs: 252 Atk / 4 SpD / 252 Spe\nAdamant Nature\n- Shell Smash\n- Razor Shell\n- Stone Edge\n- Earthquake",
+      "Gigalith @ Smooth Rock\nAbility: Sand Stream\nEVs: 252 HP / 252 Atk / 4 SpD\nAdamant Nature\n- Stealth Rock\n- Stone Edge\n- Earthquake\n- Explosion"
+    ],
+    "pools": ["factory/ou", "factory/uu"],
+    "types": ["rock"]
+  },
+  "rewards": [
+    { "item": "cobblemon:hard_stone", "count": 1, "firstWinOnly": true },
+    { "item": "cobblemon:rare_candy", "count": 3 }
+  ]
+}

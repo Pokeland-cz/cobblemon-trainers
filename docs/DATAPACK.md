@@ -21,7 +21,7 @@ les skins et les fichiers de langue compris, avec le `sounds.json` écrit pour t
 - [Revanches et récompenses](#revanches-et-récompenses) ·
   [Farmable ou pas](#farmable-ou-pas) · [Le suivi de progression](#le-suivi-de-progression)
 - [Le format d'équipe](#le-format-déquipe) · [La ligne `Aspects:`](#la-ligne-aspects) ·
-  [La ligne `Fallback Item:`](#la-ligne-fallback-item)
+  [La ligne `Fallback Item:`](#la-ligne-fallback-item) · [Équipe aléatoire](#équipe-aléatoire)
 - [Skins](#skins) · [Habiller un dresseur](COSMETIQUES.md) ·
   [Musique de combat](#musique-de-combat) ·
   [Écran de versus](INTROS.md) · [Gimmicks de combat](GIMMICKS.md) ·
@@ -41,8 +41,10 @@ mon_pack/
         │   └── champions/              ← un dossier = une catégorie
         │       ├── category.json       ← présentation de la catégorie (facultatif)
         │       └── erika.json          → mon_pack:champions/erika
-        └── intro/                      ← les écrans de versus (voir INTROS.md)
-            └── arene.json              → mon_pack:arene
+        ├── intro/                      ← les écrans de versus (voir INTROS.md)
+        │   └── arene.json              → mon_pack:arene
+        └── pools/                      ← les pools d'équipe aléatoire (facultatif)
+            └── eau.json                → mon_pack:eau
 ```
 
 ```json
@@ -54,7 +56,8 @@ mon_pack/
 - Le dossier lu est `cobblemontrainers/`, directement sous ton namespace - au même niveau que
   les `species/` et `npcs/` de Cobblemon. Il porte le nom du mod plutôt qu'un `trainers/`
   générique, ce qui évite les collisions avec d'autres mods. Tout ce que le mod lit y est
-  rangé, un sous-dossier par type : `trainers/` et [`intro/`](INTROS.md).
+  rangé, un sous-dossier par type : `trainers/`, [`intro/`](INTROS.md) et
+  [`pools/`](#équipe-aléatoire).
 - **L'ID est `<namespace>:<chemin>`, sous-dossiers compris**, `trainers/` non compté :
   `trainers/champions/erika.json` donne `mon_pack:champions/erika`. Le dossier est aussi la
   [catégorie](#catégories) du dresseur.
@@ -149,6 +152,7 @@ Tout est facultatif : `{}` donne un dresseur valide, quoique peu intéressant.
 | `name` | `Trainer` | Nom affiché au-dessus du dresseur |
 | `skin` | Steve | [Skin](#skins) |
 | `team` | `[]` | L'équipe, **un Pokémon par entrée**, au [format Showdown](#le-format-déquipe) |
+| `teamPool` | - | [Équipe tirée au sort avant chaque combat](#équipe-aléatoire) |
 | `battle` | - | Le combat, ci-dessous |
 | `messages` | - | [Ce que le dresseur dit](#messages) |
 | `progress` | - | Ce que le battre change |
@@ -248,6 +252,7 @@ remplie, ou équipe du joueur K.O.
 | `rematch` | `unlimited` | `unlimited`, `never` | Peut-on le redéfier une fois battu |
 | `listed` | `true` | booléen | Apparaît dans le Battle Phone et `/cobblemontrainers list` |
 | `hideAfterDefeat` | `false` | booléen | Masque le dresseur dans le Battle Phone du joueur après sa victoire ; conserve les victoires, les règles de revanche et la liste opérateur |
+| `cooldown` | `""` | `90s`, `30m`, `24h`, `1d 12h` | Attente imposée au joueur après **sa victoire** avant de le recombattre ou de l'appeler, en temps réel ; une défaite ne compte pas |
 
 ### `entity`
 
@@ -619,6 +624,39 @@ mod qui le fournit n'est pas installé.
 - **La règle vaut pour n'importe quel objet**, pas seulement les méga-gemmes : le mod ne
   regarde que ce qui est enregistré dans le jeu.
 - **Si rien ne se résout**, le Pokémon apparaît les mains vides, comme sans la ligne.
+
+## Équipe aléatoire
+
+Avec `teamPool`, le dresseur tire **une nouvelle équipe avant chaque combat**. `team` reste
+l'équipe fixe - un as, un Pokémon fétiche - et le pool la complète jusqu'à `size`.
+
+```json
+"team": ["Gyarados @ Leftovers\nAbility: Intimidate\n- Waterfall\n- Dragon Dance\n- Earthquake\n- Substitute"],
+"teamPool": { "size": 6, "pools": ["factory/ou", "factory/uu"], "types": ["water", "ice"] }
+```
+
+| Champ | Défaut | Rôle |
+| --- | --- | --- |
+| `size` | `6` | Taille de l'équipe, `team` compris (1 à 6) |
+| `sets` | `[]` | Pokémon au [format d'équipe](#le-format-déquipe), écrits dans le fichier du dresseur |
+| `pools` | `[]` | Fichiers de pool à piocher aussi ; un nom nu est un pool du mod (`factory/ou`) |
+| `types` | `[]` | Ne garde des `pools` que les Pokémon d'au moins un de ces types ; `sets` n'est pas filtré |
+
+- **Jamais deux fois la même espèce** dans une équipe, `team` compris.
+- **Un pool trop petit donne une équipe plus courte**, avec un avertissement dans les logs.
+- **`battle.healParty: false` n'a plus d'effet** : chaque combat a une équipe neuve.
+- **Le Battle Phone montre des Métamorph** à la place de l'équipe, même après la victoire.
+
+Un fichier de pool, `pools/<chemin>.json`, ne contient que des sets :
+
+```json
+{ "sets": ["Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane\n- Scald\n- U-turn\n- Roost"] }
+```
+
+Le mod livre les sets Battle Factory du Showdown de Cobblemon (génération 8), un pool par
+tier : `factory/uber`, `factory/ou`, `factory/uu`, `factory/ru`, `factory/nu`, `factory/pu`,
+`factory/lc` et `factory/bss` (Battle Stadium, pensé pour le niveau 50). Sans ligne `Level:`,
+c'est `battle.level` qui s'applique. Un pack peut les écraser comme n'importe quelle ressource.
 
 ## Skins
 

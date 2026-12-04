@@ -168,6 +168,8 @@ object TrainerRegistry {
         definition.name,
         definition.skin,
         definition.team,
+        // The pool itself and not what its files hold: a drawn team is read when a battle opens.
+        definition.teamPool,
         definition.cosmetics,
         definition.battle.level,
         definition.battle.difficulty,

@@ -21,7 +21,7 @@ language files included, with the `sounds.json` written for you.
 - [Rematches and rewards](#rematches-and-rewards) ·
   [Farmable or not](#farmable-or-not) · [Progress tracking](#progress-tracking)
 - [The team format](#the-team-format) · [The `Aspects:` line](#the-aspects-line) ·
-  [The `Fallback Item:` line](#the-fallback-item-line)
+  [The `Fallback Item:` line](#the-fallback-item-line) · [Random team](#random-team)
 - [Skins](#skins) · [Dressing a trainer](COSMETICS.md) ·
   [Battle music](#battle-music) ·
   [Versus screen](INTROS.md) · [Battle gimmicks](GIMMICKS.md) ·
@@ -41,8 +41,10 @@ my_pack/
         │   └── champions/              ← a folder is a category
         │       ├── category.json       ← how the category shows up (optional)
         │       └── erika.json          → my_pack:champions/erika
-        └── intro/                      ← the versus screens (see INTROS.md)
-            └── gym.json                → my_pack:gym
+        ├── intro/                      ← the versus screens (see INTROS.md)
+        │   └── gym.json                → my_pack:gym
+        └── pools/                      ← random team pools (optional)
+            └── water.json              → my_pack:water
 ```
 
 ```json
@@ -54,7 +56,8 @@ my_pack/
 - The folder being read is `cobblemontrainers/`, straight under your namespace - the same
   level as Cobblemon's own `species/` and `npcs/`. It is named after the mod rather than a
   generic `trainers/`, which keeps it from colliding with other mods. Everything the mod reads
-  sits in it, one sub-folder per kind: `trainers/` and [`intro/`](INTROS.md).
+  sits in it, one sub-folder per kind: `trainers/`, [`intro/`](INTROS.md) and
+  [`pools/`](#random-team).
 - **The ID is `<namespace>:<path>`, subfolders included**, `trainers/` left out:
   `trainers/champions/erika.json` gives `my_pack:champions/erika`. That folder is also the
   trainer's [category](#categories).
@@ -147,6 +150,7 @@ Everything is optional: `{}` is a valid trainer, if not a very interesting one.
 | `name` | `Trainer` | The name shown above the trainer |
 | `skin` | Steve | [Skin](#skins) |
 | `team` | `[]` | The team, **one Pokémon per entry**, in [Showdown format](#the-team-format) |
+| `teamPool` | - | [A team drawn at random before every battle](#random-team) |
 | `battle` | - | The battle itself, below |
 | `messages` | - | What the trainer says |
 | `progress` | - | What beating them changes |
@@ -232,6 +236,7 @@ call from the [Battle Phone](SPAWNING.md).
 | `rematch` | `unlimited` | `unlimited`, `never` | Whether they can be challenged again once beaten |
 | `listed` | `true` | boolean | Shows up in the Battle Phone and `/cobblemontrainers list` |
 | `hideAfterDefeat` | `false` | boolean | Hides the trainer in the player's Battle Phone after their victory; keeps victories, rematch rules and the operator listing |
+| `cooldown` | `""` | `90s`, `30m`, `24h`, `1d 12h` | How long the player waits after **their win** before battling or calling them again, in real time; a loss does not count |
 
 ### `entity`
 
@@ -594,6 +599,39 @@ Level: 80
 - **The rule covers any item**, not just Mega Stones: the mod only looks at what the game has
   registered.
 - **When nothing resolves**, the Pokémon shows up empty-handed, exactly as without the line.
+
+## Random team
+
+With `teamPool`, the trainer draws **a new team before every battle**. `team` stays the fixed
+core - an ace, a signature Pokémon - and the pool fills it up to `size`.
+
+```json
+"team": ["Gyarados @ Leftovers\nAbility: Intimidate\n- Waterfall\n- Dragon Dance\n- Earthquake\n- Substitute"],
+"teamPool": { "size": 6, "pools": ["factory/ou", "factory/uu"], "types": ["water", "ice"] }
+```
+
+| Field | Default | Role |
+| --- | --- | --- |
+| `size` | `6` | Team size, `team` included (1 to 6) |
+| `sets` | `[]` | Pokémon in [team format](#the-team-format), written in the trainer file |
+| `pools` | `[]` | Pool files to draw from as well; a bare name is one of the mod's (`factory/ou`) |
+| `types` | `[]` | Keeps only the `pools` Pokémon of at least one of these types; `sets` is not filtered |
+
+- **Never the same species twice** in a team, `team` included.
+- **A pool too small gives a shorter team**, with a warning in the logs.
+- **`battle.healParty: false` no longer does anything**: every battle has a fresh team.
+- **The Battle Phone shows Ditto** instead of the team, even after a win.
+
+A pool file, `pools/<path>.json`, holds nothing but sets:
+
+```json
+{ "sets": ["Pelipper @ Damp Rock\nAbility: Drizzle\n- Hurricane\n- Scald\n- U-turn\n- Roost"] }
+```
+
+The mod ships the Battle Factory sets of Cobblemon's Showdown (generation 8), one pool per
+tier: `factory/uber`, `factory/ou`, `factory/uu`, `factory/ru`, `factory/nu`, `factory/pu`,
+`factory/lc` and `factory/bss` (Battle Stadium, meant for level 50). Without a `Level:` line,
+`battle.level` applies. A pack may override them like any other resource.
 
 ## Skins
 

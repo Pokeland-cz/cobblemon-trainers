@@ -3,13 +3,17 @@ package matheo1712.cobbletrainers.trainers
 import com.cobblemon.mod.common.api.npc.NPCClasses
 import com.cobblemon.mod.common.api.storage.party.NPCPartyStore
 import com.cobblemon.mod.common.entity.npc.NPCEntity
+import com.cobblemon.mod.common.entity.npc.NPCPlayerTexture
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.parser.ShowdownTeamParser
+import matheo1712.cobbletrainers.platform.Platform
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.TickTask
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.phys.Vec3
+import kotlin.random.Random
 
 /**
  * Creates and spawns [com.cobblemon.mod.common.entity.npc.NPCEntity] instances from a [TrainerDefinition].
@@ -30,6 +34,52 @@ object TrainerSpawner {
     val NPC_CLASS_NO_HEALING: ResourceLocation = CobblemonTrainers.id("trainer_no_heal")
 
     private val LOGGER = CobblemonTrainers.LOGGER
+
+    /** When, after the skin is applied, it is sent again - see [resendSkins]. */
+    private val SKIN_RESEND_TICKS = intArrayOf(5, 20, 60)
+
+    private class PendingResend(val npc: NPCEntity, val texture: NPCPlayerTexture, val appliedAt: Int) {
+        var next = 0
+    }
+
+    private val pendingResends = mutableListOf<PendingResend>()
+
+    /** Hooks [resendSkins] on the server tick. Called once from the mod initializer. */
+    fun register() {
+        Platform.current.onServerTick { server -> resendSkins(server) }
+    }
+
+    /**
+     * Sends a trainer's skin again a quarter of a second, a second and three seconds after it
+     * was applied.
+     *
+     * A skin that reached the clients within a tick or two of the spawn - a cached one, every
+     * trainer but the first wearing it - was sometimes never seen by the client at all: the
+     * trainer stayed on `model-default` with no texture, drawn on Cobblemon's 64x128 fallback
+     * sheet, until walking away and back re-sent the whole entity. A first spawn, whose download
+     * lands a second or two later, never was. `server.tell` cannot give that delay - a
+     * `TickTask` runs as soon as the server has time, whatever tick it names - hence a countdown
+     * of our own. Forced, because an unchanged value is never marked dirty.
+     */
+    private fun resendSkins(server: MinecraftServer) {
+        if (pendingResends.isEmpty()) return
+        val iterator = pendingResends.iterator()
+        while (iterator.hasNext()) {
+            val pending = iterator.next()
+            val npc = pending.npc
+            if (!npc.isAlive || npc.isRemoved) {
+                iterator.remove()
+                continue
+            }
+            if (server.tickCount - pending.appliedAt < SKIN_RESEND_TICKS[pending.next]) continue
+
+            npc.entityData.set(NPCEntity.NPC_PLAYER_TEXTURE, pending.texture, true)
+            // The aspects too: they were lost with the texture, and they choose the geometry.
+            // Forced, since an equal set would not be marked dirty.
+            npc.entityData.set(NPCEntity.ASPECTS, npc.aspects, true)
+            if (++pending.next >= SKIN_RESEND_TICKS.size) iterator.remove()
+        }
+    }
 
     /**
      * Spawns a trainer in the world at the given position.
@@ -141,16 +191,41 @@ object TrainerSpawner {
      * `nickname`, so a Showdown nickname was silently lost on the way to the party. What
      * `provide()` does beyond that copy is the level default and the store itself, both
      * reproduced below.
+     *
+     * A trainer with a `teamPool` gets a team drawn here too, so that it is never without one;
+     * [rerollTeam] draws the next before every battle.
      */
     private fun applyTeam(npc: NPCEntity, definition: TrainerDefinition, trainerId: ResourceLocation) {
-        if (definition.team.isEmpty()) return
+        if (definition.team.isEmpty() && !definition.isRandom()) return
 
-        val prepared = preparedTeam(definition)
+        val prepared = rollTeam(definition, trainerId)
         if (prepared.isEmpty()) {
             LOGGER.warn("Trainer {} has no valid Pokémon in its team", trainerId)
             return
         }
 
+        npc.party = buildParty(npc, definition, trainerId, prepared)
+    }
+
+    /**
+     * Gives a trainer with a `teamPool` a newly drawn team. Asked right before a battle opens,
+     * once nobody else can be holding the old one (see `TrainerBattleInteraction.openBattle`).
+     * Nothing for a trainer whose team is fixed.
+     */
+    fun rerollTeam(npc: NPCEntity, definition: TrainerDefinition, trainerId: ResourceLocation) {
+        if (!definition.isRandom()) return
+        val prepared = rollTeam(definition, trainerId)
+        // Better the old team than none: Cobblemon would refuse an empty side outright.
+        if (prepared.isEmpty()) return
+        npc.party = buildParty(npc, definition, trainerId, prepared)
+    }
+
+    private fun buildParty(
+        npc: NPCEntity,
+        definition: TrainerDefinition,
+        trainerId: ResourceLocation,
+        prepared: List<ShowdownTeamParser.PreparedPokemon>
+    ): NPCPartyStore {
         val party = NPCPartyStore(npc)
         for (properties in prepared.map { it.toProperties() }) {
             // A `Level:` line on the Pokémon wins over the trainer-wide level.
@@ -166,8 +241,33 @@ object TrainerSpawner {
                 LOGGER.warn("Skipping a Pokémon of trainer {}: {} ({})", trainerId, e.message, properties.asString(" "))
             }
         }
-        npc.party = party
+        return party
     }
+
+    /**
+     * The Pokémon one battle is fought with: the fixed `team`, then as many drawn from the pool
+     * as `teamPool.size` leaves room for, under the species clause of [TrainerTeamPool.draw].
+     */
+    private fun rollTeam(definition: TrainerDefinition, trainerId: ResourceLocation): List<ShowdownTeamParser.PreparedPokemon> {
+        val fixed = preparedTeam(definition)
+        val pool = definition.teamPool?.takeUnless { it.isEmpty } ?: return fixed
+
+        val candidates = preparedPool(pool)
+        val drawn = TrainerTeamPool.draw(fixed.map { it.species }, candidates, { it.species }, pool.clampedSize, Random.Default)
+        val team = fixed.take(pool.clampedSize) + drawn
+        if (team.size < pool.clampedSize) {
+            shortPools.getOrPut(trainerId) {
+                LOGGER.warn(
+                    "Trainer {}: its teamPool holds too few distinct species to field {} Pokémon, so it fields {}.",
+                    trainerId, pool.clampedSize, team.size
+                )
+            }
+        }
+        return team
+    }
+
+    /** Trainers already warned about a pool too small for their team, once per reload. */
+    private val shortPools = ReloadCache<ResourceLocation, Unit>()
 
     /**
      * A trainer's team, read and checked once per reload rather than once per spawn.
@@ -187,6 +287,40 @@ object TrainerSpawner {
     private val teams = ReloadCache<List<String>, List<ShowdownTeamParser.PreparedPokemon>>()
 
     /**
+     * Everything a `teamPool` may draw from, read once per reload like [preparedTeam]: its own
+     * `sets`, then the sets of every pool file it names that carry one of its `types`.
+     *
+     * Each pool file is read through the parser once whatever the number of trainers drawing
+     * from it - the shipped factory pools are hundreds of sets. The type filter needs the
+     * Pokémon built, since a form decides the type (a Rotom-Wash is Water), so it is paid once
+     * per pool and type list, not once per battle.
+     */
+    private fun preparedPool(pool: TrainerTeamPool): List<ShowdownTeamParser.PreparedPokemon> =
+        drawPools.getOrPut(pool) {
+            val types = pool.typeNames()
+            val own = ShowdownTeamParser.prepare(pool.sets)
+            val shared = pool.poolIds().flatMap { id ->
+                val sets = poolFiles.getOrPut(id) {
+                    TrainerPools.get(id)?.let { ShowdownTeamParser.prepare(it.sets) }.orEmpty()
+                }
+                if (types.isEmpty()) sets else sets.filter { hasType(it, types) }
+            }
+            own + shared
+        }
+
+    private val drawPools = ReloadCache<TrainerTeamPool, List<ShowdownTeamParser.PreparedPokemon>>()
+    private val poolFiles = ReloadCache<ResourceLocation, List<ShowdownTeamParser.PreparedPokemon>>()
+
+    /** Whether the Pokémon this set builds carries one of [types]. Unbuildable is a no. */
+    private fun hasType(prepared: ShowdownTeamParser.PreparedPokemon, types: Set<String>): Boolean =
+        try {
+            val pokemon = ShowdownTeamParser.createPokemon(prepared.toProperties())
+            pokemon.species.implemented && pokemon.types.any { it.name.lowercase() in types }
+        } catch (e: Exception) {
+            false
+        }
+
+    /**
      * Applies a skin to the NPC.
      *
      * Everything that can block - profile lookup, download, pack read - is [TrainerSkins]'
@@ -197,8 +331,14 @@ object TrainerSpawner {
         TrainerSkins.resolveAsync(server, skin) { texture ->
             if (texture == null) return@resolveAsync
 
-            server.execute {
-                if (!npc.isAlive) return@execute
+            // `tell`, not `execute`. A cached skin answers on the server thread, inside spawn(),
+            // where `execute` runs at once - so the texture was written before `addFreshEntity`
+            // and reached the clients in the entity's pairing data. A trainer spawned that way
+            // (every one after the first wearing a given skin) came out with a broken skin,
+            // while the first, whose download lands a moment later, was fine. Queuing it puts
+            // every spawn on the path that works: entity in the world first, texture after.
+            server.tell(TickTask(server.tickCount, Runnable {
+                if (!npc.isAlive || npc.isRemoved) return@Runnable
                 // Mirrors NPCEntity.loadTexture() without its network I/O: the model-*
                 // aspects decide which rig is used when rendering.
                 npc.appliedAspects -= "model-default"
@@ -206,7 +346,9 @@ object TrainerSpawner {
                 npc.appliedAspects += "model-${texture.model.name.lowercase()}"
                 npc.entityData.set(NPCEntity.NPC_PLAYER_TEXTURE, texture)
                 npc.updateAspects()
-            }
+            }))
+            // Again, a moment later - see [resendSkins].
+            pendingResends += PendingResend(npc, texture, server.tickCount)
         }
     }
 }

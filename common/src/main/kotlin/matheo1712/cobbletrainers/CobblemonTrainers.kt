@@ -18,8 +18,10 @@ import matheo1712.cobbletrainers.battle.ai.TrainerAiDebug
 import matheo1712.cobbletrainers.trainers.TrainerCalls
 import matheo1712.cobbletrainers.trainers.TrainerEntityRules
 import matheo1712.cobbletrainers.trainers.TrainerGaze
+import matheo1712.cobbletrainers.trainers.TrainerPools
 import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import matheo1712.cobbletrainers.trainers.TrainerSkins
+import matheo1712.cobbletrainers.trainers.TrainerSpawner
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import net.minecraft.resources.ResourceLocation
@@ -146,6 +148,7 @@ object CobblemonTrainers {
             // Grouped with the Cobblemon-dependent hooks: it reads NPCEntity like they do.
             TrainerGaze.register()
             TrainerEntityRules.register()
+            TrainerSpawner.register()
         } catch (e: Exception) {
             LOGGER.error("Failed to register battle hooks. Is Cobblemon installed?", e)
         }
@@ -168,6 +171,9 @@ object CobblemonTrainers {
             // Intros first: a trainer naming one that does not exist is worth a word, and that
             // word can only be said once the intros are in.
             TrainerIntros.reload(manager)
+            // Pools before trainers for the same reason: a trainer naming a missing pool is
+            // worth a word too.
+            TrainerPools.reload(manager)
             TrainerRegistry.reload(manager)
             warnAboutMisfiledJson(manager)
             // A pack may have changed the image behind a skin name we already resolved.
@@ -192,7 +198,8 @@ object CobblemonTrainers {
 
             val misfiled = manager.listResources(DATAPACK_ROOT, json).keys
                 .filterNot { it.path.startsWith("${TrainerRegistry.DATAPACK_DIRECTORY}/") }
-                .filterNot { it.path.startsWith("${TrainerIntros.DATAPACK_DIRECTORY}/") } +
+                .filterNot { it.path.startsWith("${TrainerIntros.DATAPACK_DIRECTORY}/") }
+                .filterNot { it.path.startsWith("${TrainerPools.DATAPACK_DIRECTORY}/") } +
                 manager.listResources(TrainerIntros.LEGACY_DIRECTORY, json).keys
 
             if (misfiled.isEmpty()) return
@@ -201,11 +208,12 @@ object CobblemonTrainers {
             val rest = misfiled.size - MISFILED_SAMPLE
 
             LOGGER.warn(
-                "Ignoring {} file(s) filed outside {}/ and {}/, which is where trainers and " +
-                    "intros are now read from: {}{}",
+                "Ignoring {} file(s) filed outside {}/, {}/ and {}/, which is where trainers, " +
+                    "intros and team pools are read from: {}{}",
                 misfiled.size,
                 TrainerRegistry.DATAPACK_DIRECTORY,
                 TrainerIntros.DATAPACK_DIRECTORY,
+                TrainerPools.DATAPACK_DIRECTORY,
                 named,
                 if (rest > 0) " and $rest more" else ""
             )

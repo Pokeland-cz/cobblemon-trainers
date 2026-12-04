@@ -17,11 +17,13 @@ import matheo1712.cobbletrainers.network.BattlePhoneEntry
 import matheo1712.cobbletrainers.network.CallTrainerPayload
 import matheo1712.cobbletrainers.network.OpenBattlePhonePayload
 import matheo1712.cobbletrainers.trainers.RewardPreview
+import matheo1712.cobbletrainers.trainers.TrainerCooldown
 import matheo1712.cobbletrainers.trainers.TrainerOutfit
 import matheo1712.cobbletrainers.trainers.TrainerSpawner
 import matheo1712.cobbletrainers.client.ClientBattleMusic
 import matheo1712.cobbletrainers.battle.TrainerBattleMusic
 import net.minecraft.ChatFormatting
+import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
@@ -59,6 +61,12 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
     Screen(CobblemonTrainers.lang("screen.battle_phone.title")) {
 
     private val phoneColor = data.color.takeIf { it in PHONE_COLORS } ?: "blue"
+
+    /**
+     * When the listing arrived. Each entry's cooldown is what was left at that moment, so the
+     * screen counts it down from here instead of asking the server again.
+     */
+    private val receivedAt = Util.getMillis()
     /** Whether [themed] has anything to do: the textures and constants are drawn for blue. */
     private val recolors = phoneColor != "blue"
 
@@ -941,19 +949,24 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         )
 
         if (!hovered) return null
-        return if (enabled) {
-            CobblemonTrainers.lang("screen.battle_phone.call.where", entry.location)
-        } else {
-            CobblemonTrainers.lang("screen.battle_phone.call.no_rematch")
+        val resting = cooldownLeft(entry)
+        return when {
+            enabled -> CobblemonTrainers.lang("screen.battle_phone.call.where", entry.location)
+            resting > 0 -> CobblemonTrainers.lang("screen.battle_phone.call.cooldown", TrainerCooldown.format(resting))
+            else -> CobblemonTrainers.lang("screen.battle_phone.call.no_rematch")
         }
     }
+
+    /** Milliseconds left on this entry's cooldown, counted down live from [receivedAt]. */
+    private fun cooldownLeft(entry: BattlePhoneEntry): Long =
+        if (entry.cooldown <= 0) 0L else (entry.cooldown - (Util.getMillis() - receivedAt)).coerceAtLeast(0L)
 
     /** A trainer the phone draws a button for at all: one who says where they can be found. */
     private fun callable(entry: BattlePhoneEntry): Boolean = entry.callable && !entry.locked
 
     /** A button that answers when pressed, as opposed to one drawn to say why it will not. */
     private fun callEnabled(entry: BattlePhoneEntry): Boolean =
-        callable(entry) && !(entry.defeated && !entry.rematch)
+        callable(entry) && !(entry.defeated && !entry.rematch) && cooldownLeft(entry) == 0L
 
     /**
      * The six team slots, filled only once the player has beaten the trainer - the server
@@ -1081,6 +1094,9 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
      */
     private fun statusKey(entry: BattlePhoneEntry): String = when {
         entry.defeated && !entry.rematch -> "screen.battle_phone.status.defeated_final"
+        // Read once per init() like every status: a cooldown that runs out while the screen is
+        // open lights the call button up, and the status catches up on the next opening.
+        entry.defeated && entry.cooldown > 0 -> "screen.battle_phone.status.resting"
         entry.defeated -> "screen.battle_phone.status.defeated"
         entry.locked -> "screen.battle_phone.status.locked"
         else -> "screen.battle_phone.status.pending"

@@ -12,10 +12,12 @@ import com.cobblemon.mod.common.util.party
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.dialogue.TrainerDialogue
 import matheo1712.cobbletrainers.trainers.TrainerCalls
+import matheo1712.cobbletrainers.trainers.TrainerCooldown
 import matheo1712.cobbletrainers.trainers.TrainerDefinition
 import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import matheo1712.cobbletrainers.trainers.TrainerLock
 import matheo1712.cobbletrainers.trainers.TrainerProgress
+import matheo1712.cobbletrainers.trainers.TrainerSpawner
 import net.minecraft.ChatFormatting
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.RegistryFriendlyByteBuf
@@ -149,6 +151,8 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
                         ?: CobblemonTrainers.lang("chat.already_defeated", Component.translatable(definition.name))
                 )
             }
+
+            TrainerCooldown.refusal(player, trainerId, definition)?.let { return listOf(it) }
 
             val missing = TrainerLock.unmet(player, trainerId, definition)
             if (missing.isNotEmpty()) return TrainerLock.refusalLines(definition, missing)
@@ -286,7 +290,8 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
          * refuse - is not a free and repeatable heal.
          */
         private fun trainerCanFight(npc: NPCEntity, definition: TrainerDefinition): Boolean {
-            if (definition.battle.healParty) return true
+            // A drawn team arrives fresh, whatever the last one went through.
+            if (definition.battle.healParty || definition.isRandom()) return true
             val slots = battleFormatOf(definition.battle.format).battleType.slotsPerActor
             return (npc.party?.count { !it.isFainted() } ?: 0) >= slots
         }
@@ -335,6 +340,15 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
         fun openBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?): Boolean {
             val format = battleFormatOf(definition?.battle?.format)
             var opened = true
+
+            // A trainer with a `teamPool` fights every battle with a new team. Drawn here, the
+            // last step before `pvn`, because every way in - the dialogue box, a versus screen
+            // on its way out - has asked `isBusy` by now: no other battle holds this party.
+            if (definition != null && definition.isRandom()) {
+                TrainerRegistry.idFromAspects(npc.aspects)?.let { trainerId ->
+                    TrainerSpawner.rerollTeam(npc, definition, trainerId)
+                }
+            }
 
             BattleBuilder.pvn(
                 player = player,

@@ -193,7 +193,10 @@ messages, musique et récompenses de combat.
   passée à `PokemonProperties.parse`. Une entrée du tableau `team` est un Pokémon ; elle est
   quand même redécoupée sur les lignes vides, ce qui rend un export Showdown entier collé dans
   une seule entrée lisible sans code en plus.
-- **`TrainerSpawner`** - construit et fait apparaître le `NPCEntity`.
+- **`TrainerSpawner`** - construit et fait apparaître le `NPCEntity`, et tire l'équipe d'un
+  dresseur à `teamPool` avant chaque combat (`rerollTeam`).
+- **`TrainerTeamPool` / `TrainerPools`** - le bloc `teamPool` d'un dresseur et le registre des
+  fichiers `cobblemontrainers/pools/`. Voir « Les équipes aléatoires ».
 - **`TrainerBattleEventHandler`** - s'abonne à `CobblemonEvents.BATTLE_STARTED_POST` pour la
   musique, et à `BATTLE_VICTORY` pour le mot de la fin, les
   récompenses et l'enregistrement de la victoire. Il surveille aussi la mort et la
@@ -546,6 +549,14 @@ Points à ne pas redécouvrir :
   faite à part (`Commands.getParseException`) et l'échec passe par un `CommandResultCallback` -
   sans ces deux-là, une commande cassée ne laisserait aucune trace. `preview` l'écarte comme une
   `hidden` : rien à dessiner. Les ligues en profitent sans code, elles passent par `grant`.
+- **`progress.cooldown` part d'une victoire, et d'elle seule** (`TrainerCooldown`). L'heure de
+  chaque victoire est notée dans `TrainerProgress` (`last_win`), en temps réel et quel que soit le
+  réglage du dresseur : un pack qui ajoute un délai plus tard l'applique aux victoires déjà
+  inscrites. `/cobblemontrainers defeat` n'en note pas - c'est un outil de test -, son `reset`
+  efface la victoire avec son heure. Le refus est dans `refusal` (la boîte le montre à la place
+  du `greeting`) et dans `TrainerCalls.call`, comme celui de revanche. Le Battle Phone reçoit le
+  reste à attendre et le décompte lui-même depuis la réception du listing. Une horloge reculée
+  ne peut pas allonger l'attente au-delà du délai écrit.
 - **`Inventory.placeItemBackInInventory` fait tout le travail** de remise : il découpe en
   piles et jette au sol ce qui ne rentre pas. Mais il **vide l'`ItemStack` qu'on lui passe**,
   en le découpant jusqu'à zéro : lire son nom ou sa quantité après coup donne « Air » et 0.
@@ -995,7 +1006,6 @@ Points à ne pas redécouvrir :
   appeler deux fois le même est refusé en `busy`, mais en alterner deux ne l'était par rien, donc
   un client pouvait reconstruire des dresseurs au rythme des paquets. Le Battle Phone a de même un
   cooldown d'objet à l'ouverture (le listing est reconstruit à chaque fois), et `teamOf` est mis en
-  cache par dresseur et par `TrainerRegistry.generation`.
   cache par dresseur et par `TrainerRegistry.generation`. Un appel évalue les conditions du
   dresseur **une** fois : la même liste répond à « caché pour ce joueur » et à « fermé ».
 - **Un `label` seul est valide, et affiché.** Dire où l'on est et venir quand on appelle sont
@@ -1169,7 +1179,7 @@ Points à ne pas redécouvrir :
 ### L'arborescence d'un pack
 
 Un pack n'a qu'un dossier à nous, `data/<ns>/cobblemontrainers/`, et un sous-dossier par type
-de fichier : `trainers/` et `intro/`. Les deux registres composent le même
+de fichier : `trainers/`, `intro/` et `pools/`. Les deux registres composent le même
 `CobblemonTrainers.DATAPACK_ROOT`, qui est aussi l'ID du listener de reload.
 
 Points à ne pas redécouvrir :
@@ -1301,6 +1311,24 @@ l'image derrière un nom déjà résolu.
 `applySkin` pose les aspects `model-default` / `model-slim` en même temps que
 `NPC_PLAYER_TEXTURE` : ce sont eux qui déterminent le rig utilisé au rendu. Un échec est
 silencieux, le NPC garde son skin par défaut.
+
+**Le skin est renvoyé trois fois après l'apparition** (`TrainerSpawner.resendSkins`, à 5, 20
+et 60 ticks), texture et aspects, en `set(..., force = true)`. Sur le serveur Pokeland (Velocity,
+c2me, servercore…), la mise à jour qui part dans le premier ou les deux premiers ticks de vie de
+l'entité n'atteignait parfois jamais le client : le dresseur restait en `model-default` sans
+texture, donc sur le `textures/npcs/default.png` 64×128 de repli de Cobblemon - une figure
+éclatée, tête flottante -, jusqu'à ce que s'éloigner et revenir renvoie l'entité entière. Un
+premier skin, téléchargé chez Mojang, arrivait une ou deux secondes plus tard et passait
+toujours ; un skin en cache, immédiat, se perdait. Mesuré avec des logs des deux côtés : le
+serveur posait bien la texture, le client ne la recevait pas, sans erreur. Aucun mod du serveur
+n'a été identifié comme coupable (CobblemonPatches retiré, le problème restait). Trois points :
+- **`server.tell(TickTask(tick, …))` ne retarde rien** : une `TickTask` s'exécute dès que le
+  serveur a le temps, quel que soit le tick qu'elle nomme. D'où le compte à rebours maison,
+  accroché au tick serveur.
+- **`force = true` est nécessaire** : `SynchedEntityData.set` ne marque une valeur sale que si
+  elle diffère de l'ancienne, et la texture comme les aspects n'ont pas changé.
+- **La pose elle-même passe par `server.tell`, jamais par `execute`** : un skin en cache répond
+  au milieu de `spawn`, où `execute` s'exécute sur-le-champ, avant `addFreshEntity`.
 
 `skin.type` accepte `player_username`, `player_uuid` (profil Mojang, téléchargement réseau),
 `texture` (une image de pack, lue par `TrainerTextures`) et `model` (un modèle NPC Cobblemon,
@@ -1847,6 +1875,47 @@ Points à ne pas redécouvrir :
   primaire (un Goupix d'Alola est Glace), et il se décide sur `properties.teraType == null`,
   seul endroit qui distingue le silence d'un pack de son choix. Les deux appelants de `create()`
   passent par là, le Battle Phone compris, bien qu'il ne lise pas encore le type Tera.
+
+### Les équipes aléatoires
+
+Un dresseur qui déclare `teamPool` tire une nouvelle équipe **avant chaque combat** : `team`
+reste le noyau toujours présent, et le pool complète jusqu'à `size`. Le pool est la réunion de
+ses `sets` et des fichiers `pools/` qu'il nomme, ces derniers filtrés par `types`. Toute la doc
+joueur est dans la section « Équipe aléatoire » de `docs/DATAPACK.md`.
+
+Points à ne pas redécouvrir :
+
+- **Le tirage est dans `openBattle`, juste avant `pvn`.** C'est le seul point par lequel passent
+  tous les combats (boîte de dialogue, fin d'écran de versus), et `isBusy` y a déjà été demandé :
+  aucun autre combat ne tient la `npc.party` qu'on remplace. `TrainerBattleForms.snapshot` part
+  sur `BATTLE_STARTED_POST`, donc après, et photographie bien l'équipe tirée. L'apparition tire
+  aussi une équipe, pour qu'un dresseur n'existe jamais sans.
+- **Les sets Showdown ne sont pas un générateur, ce sont des pools livrés.**
+  `scripts/convert-factory-sets.py` lit les Battle Factory de génération 8 dans le
+  `showdown.zip` du jar de Cobblemon et écrit `pools/factory/<tier>.json` dans nos ressources,
+  commités. Lire ce zip à l'exécution a été écarté : son chemin est interne à Cobblemon, et un
+  pool au format des packs se copie et s'écrase comme le reste. Le script prend la première
+  option de chaque slot, traduit un suffixe de forme en ligne `Aspects:` en suivant les
+  `species` et `species_features` de Cobblemon (ce que le parseur ne sait pas faire, voir
+  « Limites connues »), écrit une forme `battleOnly` sous son espèce de base, et **jette** un
+  set dont aucun objet n'existe chez Cobblemon - une Mémoire ou un Bouclier Rouillé sont ce
+  autour de quoi le set est construit. Pas de ligne `Level:` : `battle.level` s'applique. À
+  relancer après un changement de `cobblemon_version`.
+- **La clause d'espèce vaut pour toute l'équipe**, noyau compris, et se lit sur le premier mot
+  de la chaîne de propriétés (`PreparedPokemon.species`) : un Rotom et un Rotom-Lavage sont la
+  même espèce, comme chez Showdown. `TrainerTeamPool.draw` est pur pour être testé sans
+  registres.
+- **Tout est lu une fois par reload** : chaque fichier de pool passe par le parseur une fois quel
+  que soit le nombre de dresseurs qui y piochent, et le filtre `types` construit chaque Pokémon
+  une fois par couple pool/types - une forme décide du type, donc la chaîne seule ne suffit pas.
+- **`healParty: false` ne fait plus rien** avec un pool, et c'est signalé au chargement ;
+  `trainerCanFight` répond vrai pour la même raison. L'empreinte d'un bloc porte le bloc
+  `teamPool`, pas le contenu des pools : celui-ci n'est lu qu'au combat.
+- **Le Battle Phone montre `size` Métamorph** à la place de l'équipe, même après la victoire :
+  l'équipe de la veille ne dit rien du prochain combat, et le pool en dirait trop. Le listing
+  annonce `size` (`TrainerDefinition.displayedTeamSize`), l'écran de versus aussi.
+- **L'éditeur web n'a pas de type de fichier pool**, et `sets` ne se saisit que dans l'onglet
+  JSON : un `strlist` est d'une ligne, un set en fait sept.
 
 ### Les objets tenus d'une équipe
 

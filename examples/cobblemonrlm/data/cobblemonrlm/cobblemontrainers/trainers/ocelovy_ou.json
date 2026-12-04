@@ -1,0 +1,29 @@
+{
+  "name": "Ocelová Jasmína",
+  "skin": {
+    "type": "player_username",
+    "value": "Alex"
+  },
+  "battle": {
+    "level": 100,
+    "format": "singles",
+    "difficulty": 5,
+    "intro": "bw"
+  },
+  "messages": {
+    "greeting": "Ocel se kuje pokaždé jinak. Dnes nevím ani já, co vytáhnu.",
+    "start": "Ukaž, jestli tvůj tým vydrží ránu kladivem.",
+    "decline": "Ocel nerezaví. Počkám.",
+    "win": "Prohřála ses až do bílého žáru... Uznávám.",
+    "lose": "Tvrdší kov vždycky vyhraje."
+  },
+  "teamPool": {
+    "size": 6,
+    "pools": ["factory/ou", "factory/uu"],
+    "types": ["steel"]
+  },
+  "rewards": [
+    { "item": "cobblemon:metal_coat", "count": 1, "firstWinOnly": true },
+    { "item": "cobblemon:rare_candy", "count": 3 }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "trainer.cobblemonrlm.maree_aleatoire.name",
+  "skin": {
+    "type": "player_username",
+    "value": "Alex"
+  },
+  "battle": {
+    "level": 70
+  },
+  "messages": {
+    "greeting": "trainer.cobblemonrlm.maree_aleatoire.greeting",
+    "win": "trainer.cobblemonrlm.maree_aleatoire.win",
+    "lose": "trainer.cobblemonrlm.maree_aleatoire.lose"
+  },
+  "team": [
+    "Gyarados @ Leftovers\nAbility: Intimidate\nEVs: 252 HP / 4 Atk / 252 Spe\nJolly Nature\n- Waterfall\n- Dragon Dance\n- Earthquake\n- Substitute"
+  ],
+  "teamPool": {
+    "size": 6,
+    "pools": [
+      "factory/ou",
+      "factory/uu"
+    ],
+    "types": [
+      "water",
+      "ice"
+    ]
+  }
+}
