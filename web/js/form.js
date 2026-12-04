@@ -24,7 +24,8 @@ const Form = (() => {
   /** The documentation of a field, in the reader's language: docs/ is French, docs/en/ English. */
   const docHref = (doc) => {
     if (!doc) return null;
-    if (I18N.lang === 'fr') return DOCS + doc;
+    // Outside docs/ (the root README): one page for both languages.
+    if (I18N.lang === 'fr' || doc.startsWith('../')) return DOCS + doc;
     const [page, anchor] = doc.split('#');
     const english = {
       'DATAPACK.md': 'DATAPACK.md', 'DIFFICULTE.md': 'DIFFICULTY.md', 'GIMMICKS.md': 'GIMMICKS.md',
@@ -217,12 +218,19 @@ const Form = (() => {
       if (field.min !== undefined) input.min = field.min;
       if (field.max !== undefined) input.max = field.max;
       if (field.step !== undefined) input.step = field.step;
+      else if (field.int) input.step = 1;
       const current = getValue(doc, field);
       input.value = current === null || current === undefined ? '' : current;
+      // An `int` field is a Kotlin Int: Gson refuses 12.5 for it and the mod drops the whole
+      // file, so what is written is rounded, and the box shows it once the author leaves it.
+      const read = () => (field.int ? Math.round(Number(input.value)) : Number(input.value));
       input.addEventListener('input', () => {
-        setValue(doc, field, input.value === '' ? undefined : Number(input.value));
+        setValue(doc, field, input.value === '' ? undefined : read());
         changed();
       });
+      if (field.int) {
+        input.addEventListener('change', () => { if (input.value !== '') input.value = read(); });
+      }
       return input;
     },
 
@@ -363,14 +371,20 @@ const Form = (() => {
         cell.appendChild(el('span', 'mini-label', axis));
         const input = el('input', 'input input-num');
         input.type = 'number';
+        input.step = 1;
         input.value = current[index] ?? 0;
         input.addEventListener('input', () => {
-          const next = [Number(wrap.querySelectorAll('input')[0].value) || 0,
-                        Number(wrap.querySelectorAll('input')[1].value) || 0];
+          // The other axis comes from the document, not from its box: the stage nudges a layer
+          // with the arrow keys without redrawing this row, and reading the stale box put the
+          // layer back where it was before the nudge. Both are whole pixels - List<Int> in the mod.
+          const held = doc[field.k] || [0, 0];
+          const next = [Math.round(Number(held[0]) || 0), Math.round(Number(held[1]) || 0)];
+          next[index] = Math.round(Number(input.value) || 0);
           if (next[0] === 0 && next[1] === 0) delete doc[field.k];
           else doc[field.k] = next;
           changed();
         });
+        input.addEventListener('change', () => { input.value = (doc[field.k] || [0, 0])[index] ?? 0; });
         cell.appendChild(input);
         wrap.appendChild(cell);
       });
@@ -389,6 +403,7 @@ const Form = (() => {
         [0, 1].forEach((index) => {
           const input = el('input', 'input input-num');
           input.type = 'number';
+          input.step = 1;
           input.placeholder = index === 0 ? 'x' : 'z';
           input.value = values[index] ?? '';
           inputs.push(input);
@@ -398,7 +413,8 @@ const Form = (() => {
       });
 
       const push = () => {
-        const numbers = inputs.map((input) => (input.value === '' ? null : Number(input.value)));
+        // Block coordinates, List<Int> in the mod.
+        const numbers = inputs.map((input) => (input.value === '' ? null : Math.round(Number(input.value))));
         if (numbers.some((value) => value === null)) delete doc[field.k];
         else doc[field.k] = { from: [numbers[0], numbers[1]], to: [numbers[2], numbers[3]] };
         changed();

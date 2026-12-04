@@ -325,6 +325,12 @@ summary { list-style: none; }
 /* ---- team, json --------------------------------------------------------- */
 
 .team-area { font-size: 12.5px; line-height: 1.45; }
+.text-dialog { width: min(640px, calc(100vw - 32px)); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.text-dialog::backdrop { background: rgba(5, 6, 13, .7); }
+.text-dialog form { display: flex; flex-direction: column; gap: 10px; }
+.text-dialog h3 { margin: 0; }
+.text-dialog textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.text-dialog .row { justify-content: flex-end; }
 .json-area { width: 100%; height: 60vh; font-size: 12.5px; line-height: 1.5; }
 .json { display: flex; flex-direction: column; gap: 10px; }
 

@@ -12,7 +12,9 @@ joueur (l'API Mojang refuse le navigateur) et `cdnjs` pour JSZip.
 **Importer une archive remplace le pack en cours**, après confirmation : un `.zip` ou un `.jar`
 est un pack entier, et deux packs fondus l'un dans l'autre partagent un namespace - leurs
 fichiers répondraient alors à des ID qu'aucun des deux auteurs n'a écrits. Un `.json` seul
-continue d'entrer dans le pack ouvert : celui-là est un fichier, pas un pack.
+continue d'entrer dans le pack ouvert : celui-là est un fichier, pas un pack. L'archive est
+**ouverte et parcourue avant** que quoi que ce soit soit effacé : une archive illisible, ou qui
+ne contient rien que l'éditeur sache lire, est refusée pendant que le pack en cours est intact.
 
 **Rien n'est créé en arrivant** : un pack neuf est vide, et les quatre boutons de l'écran
 d'accueil ou le menu des modèles décident de ce qu'il contient. **Un rafraîchissement ne perd
@@ -29,7 +31,7 @@ dedans. Le bouton **Tout effacer** vide les deux.
 | `data/<ns>/cobblemontrainers/…` | Les dresseurs, les intros, les `category.json` |
 | `data/<ns>/advancement/…` | Les advancements |
 | `assets/<ns>/sounds/…` · `textures/…` | Les fichiers déposés dans **Ressources** - un asset ne se charge que depuis `resourcepacks/` ou `mods/` |
-| `assets/<ns>/sounds.json` | **Écrit** à partir des sons du pack - `stream` vrai pour une musique |
+| `assets/<ns>/sounds.json` | **Écrit** à partir des sons du pack - `stream` vrai pour une musique. Un son importé garde la clé et le sous-titre de son `sounds.json`, qui peuvent différer du nom du fichier |
 | `assets/<ns>/lang/<code>.json` | L'onglet **Traductions** |
 | `fabric.mod.json` | Seulement en `.jar`, pour déclarer la dépendance au mod |
 

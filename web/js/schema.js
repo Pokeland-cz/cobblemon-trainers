@@ -10,6 +10,8 @@
  *   t       str | text | num | bool | sel | strnull | strlist | objlist | group
  *           | tags | area | offset | color | texture
  *   def     default value; a value equal to it is left out of the output
+ *   int     a `num` that is an Int in the mod: Gson refuses 12.5 there and the whole file is
+ *           dropped, so the control rounds and validate.js flags a fraction
  *   l / h   label and hint, both { fr, en }
  *   doc     page and anchor in the documentation, appended to the docs base url
  */
@@ -47,7 +49,7 @@ const SCHEMA = (() => {
     k: 'battle', t: 'group', doc: 'DATAPACK.md#battle',
     l: t('Combat', 'Battle'),
     fields: [
-      { k: 'level', t: 'num', def: 1, min: 1, max: 100, l: t('Niveau', 'Level'),
+      { k: 'level', t: 'num', int: true, def: 1, min: 1, max: 100, l: t('Niveau', 'Level'),
         h: t('Niveau des Pokémon qui n’ont pas de ligne Level:.',
              'Level of the Pokémon with no Level: line of their own.') },
       { k: 'format', t: 'sel', def: 'singles', l: t('Format', 'Format'),
@@ -143,7 +145,7 @@ const SCHEMA = (() => {
       { k: 'command', t: 'str', def: '', l: t('Commande', 'Command'),
         h: t('À la place d’un objet : lancée pour le vainqueur (@s, {player}). Jamais affichée dans le Battle Phone.',
              'Instead of an item: run for the winner (@s, {player}). Never shown in the Battle Phone.') },
-      { k: 'count', t: 'num', def: 1, min: 1, max: 6400, l: t('Quantité', 'Count') },
+      { k: 'count', t: 'num', int: true, def: 1, min: 1, max: 6400, l: t('Quantité', 'Count') },
       { k: 'hidden', t: 'bool', def: false, l: t('Secrète', 'Hidden'),
         h: t('Pas annoncée dans le Battle Phone.', 'Not announced in the Battle Phone.') },
       { k: 'firstWinOnly', t: 'bool', def: false, l: t('Première victoire seulement', 'First win only') }
@@ -173,14 +175,14 @@ const SCHEMA = (() => {
         h: t('Jamais consommés.', 'Never consumed.'),
         fields: [
           { k: 'item', t: 'str', def: '', l: t('Objet', 'Item') },
-          { k: 'count', t: 'num', def: 1, min: 1, l: t('Quantité', 'Count') }
+          { k: 'count', t: 'num', int: true, def: 1, min: 1, l: t('Quantité', 'Count') }
         ] },
       { k: 'party', t: 'objlist', def: [], l: t('Pokémon dans l’équipe', 'Pokémon in the party'),
         h: t('S’écrit comme pour /pokespawn : staraptor shiny=true.',
              'Written as for /pokespawn: staraptor shiny=true.'),
         fields: [
           { k: 'pokemon', t: 'str', def: '', l: t('Pokémon', 'Pokémon') },
-          { k: 'count', t: 'num', def: 1, min: 1, l: t('Combien', 'How many') }
+          { k: 'count', t: 'num', int: true, def: 1, min: 1, l: t('Combien', 'How many') }
         ] },
       { k: 'advancement', t: 'str', def: '', l: t('Advancement obtenu', 'Advancement earned') },
       { k: 'hidden', t: 'bool', def: true, l: t('Caché tant qu’il est verrouillé', 'Hidden while locked') },
@@ -201,8 +203,8 @@ const SCHEMA = (() => {
       { k: 'structure', t: 'str', def: '', l: t('Structure', 'Structure'),
         h: t('minecraft:village_desert, ou #minecraft:village.', 'minecraft:village_desert, or #minecraft:village.') },
       { k: 'area', t: 'area', l: t('Zone (x, z)', 'Area (x, z)') },
-      { k: 'minY', t: 'num', def: null, l: t('Y minimum', 'Minimum Y') },
-      { k: 'maxY', t: 'num', def: null, l: t('Y maximum', 'Maximum Y') },
+      { k: 'minY', t: 'num', int: true, def: null, l: t('Y minimum', 'Minimum Y') },
+      { k: 'maxY', t: 'num', int: true, def: null, l: t('Y maximum', 'Maximum Y') },
       { k: 'time', t: 'sel', def: '', l: t('Moment', 'Time'),
         options: [['', t('N’importe quand', 'Any time')], ['day', t('Jour', 'Day')], ['night', t('Nuit', 'Night')]] },
       { k: 'weather', t: 'sel', def: '', l: t('Temps', 'Weather'),
@@ -260,6 +262,42 @@ const SCHEMA = (() => {
     ]
   };
 
+  /*
+   * Pokeland fork only: the former VanTrainers add-on, under its own name so the datapacks
+   * written for it load unchanged. TrainerPlayerRules.kt is the reference; the README the doc.
+   */
+  const VANTRAINERS = {
+    k: 'vantrainers', t: 'group', doc: '../README.md#vantrainers-is-built-in',
+    l: t('Règles pour l’équipe du joueur', 'Rules for the player’s party'),
+    h: t('Ancien add-on VanTrainers : plafond de niveau, labels et soin.',
+         'The former VanTrainers add-on: level cap, labels and healing.'),
+    fields: [
+      { k: 'maxLevel', t: 'num', int: true, def: null, min: 1, l: t('Niveau maximum', 'Maximum level'),
+        h: t('Refuse un joueur dont un Pokémon de l’équipe dépasse ce niveau.',
+             'Turns down a player with any party Pokémon above this level.') },
+      { k: 'message', t: 'text', def: '', l: t('Refus pour niveau', 'Level refusal'),
+        h: t('Première ligne du refus. %s est remplacé par le plafond.',
+             'First line of the refusal. %s is replaced by the cap.') },
+      { k: 'allowedLabels', t: 'strlist', def: [], l: t('Labels autorisés', 'Allowed labels'),
+        h: t('Chaque Pokémon doit porter au moins un de ces labels Cobblemon, par exemple gen1.',
+             'Every Pokémon must carry at least one of these Cobblemon labels, e.g. gen1.') },
+      { k: 'bannedLabels', t: 'strlist', def: [], l: t('Labels interdits', 'Banned labels'),
+        h: t('Un Pokémon qui porte l’un d’eux est refusé, même autorisé par ailleurs.',
+             'A Pokémon carrying any of them is turned down, even if otherwise allowed.') },
+      { k: 'labelMessage', t: 'text', def: '', l: t('Refus pour labels', 'Label refusal'),
+        h: t('%1$s : les labels autorisés, %2$s : les interdits.',
+             '%1$s: the allowed labels, %2$s: the banned ones.') },
+      { k: 'healPlayer', t: 'sel', def: '', l: t('Soigner l’équipe du joueur', 'Heal the player’s party'),
+        options: [
+          ['', t('Par défaut : jamais', 'Default: never')],
+          ['none', t('Jamais (none)', 'Never (none)')],
+          ['before', t('Avant le combat', 'Before the battle')],
+          ['after', t('Après le combat', 'After the battle')],
+          ['both', t('Avant et après', 'Before and after')]
+        ] }
+    ]
+  };
+
   const TRAINER = [
     { k: 'name', t: 'str', def: 'Trainer', doc: 'DATAPACK.md#tous-les-champs', l: t('Nom', 'Name'),
       h: t('Affiche au-dessus du dresseur. Une cle de traduction marche aussi.',
@@ -267,13 +305,13 @@ const SCHEMA = (() => {
     { k: 'notCallable', t: 'bool', def: false, doc: 'SPAWNING.md', l: t('Pas appelable', 'Cannot be called'),
       h: t('true bloque uniquement l’appel depuis le Battle Phone. Les commandes et le bloc de spawn restent utilisables.',
            'true blocks Battle Phone calls only. Commands and the trainer spawner block still work.') },
-    REQUIRES, SKIN, BATTLE, MESSAGES, PROGRESS, REWARDS, LOCATION, COSMETICS, ENTITY
+    REQUIRES, SKIN, BATTLE, MESSAGES, PROGRESS, REWARDS, LOCATION, COSMETICS, ENTITY, VANTRAINERS
   ];
 
   const CATEGORY = [
     { k: 'name', t: 'str', def: '', doc: 'DATAPACK.md#catégories', l: t('Nom affiché', 'Displayed name'),
       h: t('Par défaut, le nom du dossier.', 'The folder name by default.') },
-    { k: 'order', t: 'num', def: null, l: t('Ordre', 'Order'),
+    { k: 'order', t: 'num', int: true, def: null, l: t('Ordre', 'Order'),
       h: t('Le plus petit en haut. Sans valeur, la catégorie passe après les autres.',
            'Smallest first. With no value, the category comes after the others.') }
   ];
@@ -281,10 +319,10 @@ const SCHEMA = (() => {
   /* ---- Intros ---------------------------------------------------------- */
 
   const INTRO_FILE = [
-    { k: 'duration', t: 'num', def: 100, min: 20, max: 200, doc: 'INTROS.md#le-fichier',
+    { k: 'duration', t: 'num', int: true, def: 100, min: 20, max: 200, doc: 'INTROS.md#le-fichier',
       l: t('Durée (ticks)', 'Duration (ticks)'), h: t('20 ticks = 1 seconde.', '20 ticks = 1 second.') },
-    { k: 'fadeIn', t: 'num', def: 4, min: 0, l: t('Fondu d’entrée', 'Fade in') },
-    { k: 'fadeOut', t: 'num', def: 8, min: 0, l: t('Fondu de sortie', 'Fade out') }
+    { k: 'fadeIn', t: 'num', int: true, def: 4, min: 0, l: t('Fondu d’entrée', 'Fade in') },
+    { k: 'fadeOut', t: 'num', int: true, def: 8, min: 0, l: t('Fondu de sortie', 'Fade out') }
   ];
 
   /*
@@ -301,13 +339,13 @@ const SCHEMA = (() => {
       ] },
     { k: 'offset', t: 'offset', l: t('Décalage', 'Offset'),
       h: t('En pixels de 640 x 360.', 'In pixels of 640 x 360.') },
-    { k: 'z', t: 'num', def: 0, l: t('Profondeur Z', 'Z order'),
+    { k: 'z', t: 'num', int: true, def: 0, l: t('Profondeur Z', 'Z order'),
       h: t('Plus grand = devant. À Z égal, l’ordre des calques décide.', 'Larger = in front. Equal Z keeps layer order.') },
   ];
 
   const LAYER_TIME = [
-    { k: 'at', t: 'num', def: 0, min: 0, l: t('Entre au tick', 'Enters at tick') },
-    { k: 'for', t: 'num', def: 12, min: 1, l: t('Pendant', 'Over') },
+    { k: 'at', t: 'num', int: true, def: 0, min: 0, l: t('Entre au tick', 'Enters at tick') },
+    { k: 'for', t: 'num', int: true, def: 12, min: 1, l: t('Pendant', 'Over') },
     { k: 'from', t: 'sel', def: 'fade', l: t('Entrée', 'Entrance'),
       options: [
         ['fade', t('Fondu', 'Fade')], ['left', t('Depuis la gauche', 'From the left')], ['right', t('Depuis la droite', 'From the right')],
@@ -334,18 +372,18 @@ const SCHEMA = (() => {
   const LAYERS = {
     fill: { l: t('Aplat', 'Fill'), fields: [
       { k: 'color', t: 'color', def: '#000000', l: t('Couleur', 'Colour') },
-      { k: 'width', t: 'num', def: null, l: t('Largeur', 'Width'), h: t('Vide = tout l’écran.', 'Empty = the whole screen.') },
-      { k: 'height', t: 'num', def: null, l: t('Hauteur', 'Height') },
+      { k: 'width', t: 'num', int: true, def: null, l: t('Largeur', 'Width'), h: t('Vide = tout l’écran.', 'Empty = the whole screen.') },
+      { k: 'height', t: 'num', int: true, def: null, l: t('Hauteur', 'Height') },
       { k: 'slant', t: 'num', def: 0, step: 0.05, l: t('Penchant', 'Slant'), h: t('0 est un rectangle.', '0 is a rectangle.') }
     ] },
     figure: { l: t('Figure', 'Figure'), fields: [
       WHO,
-      { k: 'height', t: 'num', def: 96, l: t('Hauteur', 'Height') },
+      { k: 'height', t: 'num', int: true, def: 96, l: t('Hauteur', 'Height') },
       { k: 'yaw', t: 'num', def: 0, l: t('Rotation', 'Yaw'), h: t('0 regarde le joueur.', '0 looks at the player.') },
       { k: 'tilt', t: 'num', def: 0, l: t('Inclinaison', 'Tilt') }
     ] },
     text: { l: t('Texte', 'Text'), fields: [
-      { k: 'width', t: 'num', def: null, min: 1, l: t('Largeur maximale', 'Maximum width'),
+      { k: 'width', t: 'num', int: true, def: null, min: 1, l: t('Largeur maximale', 'Maximum width'),
         h: t('Réduit les textes longs sans déplacer leur centre. Vide = sans limite.', 'Shrinks long text without moving its centre. Empty = unlimited.') },
       { k: 'value', t: 'str', def: '', l: t('Texte', 'Text'),
         h: t('Marques : %name%, %category%, %level%, %team%, %player%.', 'Marks: %name%, %category%, %level%, %team%, %player%.') },
@@ -357,8 +395,8 @@ const SCHEMA = (() => {
       { k: 'texture', t: 'texture', def: '', l: t('Texture', 'Texture'),
         h: t('mon_pack:textures/gui/intro/logo.png - lue par le client, donc sous assets/.',
              'my_pack:textures/gui/intro/logo.png - read by the client, so under assets/.') },
-      { k: 'width', t: 'num', def: null, l: t('Largeur', 'Width') },
-      { k: 'height', t: 'num', def: null, l: t('Hauteur', 'Height') },
+      { k: 'width', t: 'num', int: true, def: null, l: t('Largeur', 'Width') },
+      { k: 'height', t: 'num', int: true, def: null, l: t('Hauteur', 'Height') },
       { k: 'color', t: 'color', def: '#FFFFFF', l: t('Couleur de l’image', 'Image colour'),
         h: t('Une image blanche prend cette couleur, une image grise conserve ses ombres. Le blanc conserve les couleurs originales.', 'A white image takes this colour; a grey image keeps its shading. White preserves the original colours.') },
       { k: 'rotation', t: 'num', def: 0, step: 1, l: t('Rotation (°)', 'Rotation (°)'),
@@ -372,14 +410,14 @@ const SCHEMA = (() => {
     team_balls: { l: t('Poké Balls', 'Poké Balls'), fields: [
       WHO,
       { k: 'size', t: 'num', def: 1, min: 0.1, step: 0.1, l: t('Taille', 'Size') },
-      { k: 'gap', t: 'num', def: 3, l: t('Écart', 'Gap') },
-      { k: 'slots', t: 'num', def: 6, min: 1, max: 6, l: t('Emplacements', 'Slots') },
+      { k: 'gap', t: 'num', int: true, def: 3, l: t('Écart', 'Gap') },
+      { k: 'slots', t: 'num', int: true, def: 6, min: 1, max: 6, l: t('Emplacements', 'Slots') },
       { k: 'empty', t: 'bool', def: true, l: t('Montrer les vides', 'Show the empty ones') }
     ] },
     pokemon: { l: t('Pokémon', 'Pokémon'), fields: [
       WHO,
-      { k: 'slot', t: 'num', def: 1, min: 1, max: 6, l: t('Rang dans l’équipe', 'Party slot') },
-      { k: 'height', t: 'num', def: 64, min: 1, l: t('Taille du cadre', 'Frame size'),
+      { k: 'slot', t: 'num', int: true, def: 1, min: 1, max: 6, l: t('Rang dans l’équipe', 'Party slot') },
+      { k: 'height', t: 'num', int: true, def: 64, min: 1, l: t('Taille du cadre', 'Frame size'),
         h: t('Côté du carré en pixels. Le modèle en jeu est centré et ajusté dedans, sans déformation.',
              'Square side in pixels. The in-game model is centred and fitted inside without distortion.') },
       { k: 'yaw', t: 'num', def: 0, l: t('Rotation', 'Yaw'), h: t('En degrés : 180 retourne le Pokémon.', 'In degrees: 180 turns the Pokémon around.') },

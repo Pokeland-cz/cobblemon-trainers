@@ -210,6 +210,8 @@ const Pack = (() => {
     state.lang = { fr_fr: {}, en_us: {} };
     state.selected = null;
     state.nextId = 1;
+    // The images the preview was handed belong to the pack just erased.
+    if (typeof Preview !== 'undefined') Preview.forget();
     changed();
   };
 
@@ -233,7 +235,10 @@ const Pack = (() => {
   const addAsset = async (file, kind) => {
     const definition = Assets.KINDS[kind];
     if (!file.name.toLowerCase().endsWith('.' + definition.ext)) {
-      throw new Error(definition.ext.toUpperCase());
+      const error = new Error(definition.ext.toUpperCase());
+      // Told apart from a storage failure, which deserves another message entirely.
+      error.wrongType = true;
+      throw error;
     }
     const asset = {
       id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
@@ -287,6 +292,7 @@ const Pack = (() => {
         Object.values(entry.doc.messages || {}).forEach(take);
         take((entry.doc.requires || {}).message);
         ['label', 'arrival', 'busy'].forEach((key) => take((entry.doc.location || {})[key]));
+        ['message', 'labelMessage'].forEach((key) => take((entry.doc.vantrainers || {})[key]));
       } else if (entry.kind === 'category') {
         take(entry.doc.name);
       } else if (entry.kind === 'intro') {
@@ -296,7 +302,7 @@ const Pack = (() => {
       }
     });
     state.assets.forEach((asset) => {
-      if (asset.subtitle) take(`${state.namespace}.subtitles.${asset.name}`);
+      if (asset.subtitle) take(Assets.subtitleKey(asset, state.namespace));
     });
     return [...found];
   };
@@ -434,8 +440,13 @@ description=${tomlString(state.description || state.namespace)}
       + '\nDocumentation : https://github.com/matheo-1712/cobblemon-trainers/blob/master/docs/DATAPACK.md\n';
   };
 
-  /** The pack as an archive: the data half, the assets half, and what ties them together. */
-  const build = async () => {
+  /**
+   * The pack as an archive: the data half, the assets half, and what ties them together.
+   *
+   * @param missing collects the archive path of every asset whose bytes are gone from the
+   *   store, so the caller can say so rather than ship a pack that names a missing file.
+   */
+  const build = async (missing = []) => {
     const archive = new JSZip();
     archive.file('pack.mcmeta', mcmeta());
     archive.file('README.txt', readme());
@@ -451,7 +462,12 @@ description=${tomlString(state.description || state.namespace)}
 
     for (const asset of state.assets) {
       const blob = await Assets.get(asset.id);
-      if (blob) archive.file(Assets.path(asset, state.namespace), blob);
+      if (blob) {
+        archive.file(Assets.path(asset, state.namespace), blob);
+      } else {
+        missing.push(Assets.path(asset, state.namespace));
+        console.warn('Asset bytes missing from the store, left out of the archive:', asset.name);
+      }
     }
 
     const sounds = Assets.soundsJson(state.assets, state.namespace);
@@ -467,7 +483,11 @@ description=${tomlString(state.description || state.namespace)}
   };
 
   const zip = async () => {
-    const archive = await build();
+    const missing = [];
+    const archive = await build(missing);
+    if (missing.length && typeof window !== 'undefined') {
+      window.alert(I18N.t('assets.missing', missing.join('\n')));
+    }
     const blob = await archive.generateAsync({ type: 'blob' });
     download(`${state.namespace}.${state.archive}`, blob);
   };
@@ -487,9 +507,38 @@ description=${tomlString(state.description || state.namespace)}
     return add(kind, path, doc);
   };
 
-  /** A pack archive, read back into the list - anything outside our folders is ignored. */
-  const readZip = async (file) => {
+  const ASSET_KINDS = { 'sounds/battle_music': 'music', 'sounds/intro': 'sound',
+                        'textures/trainers': 'skin', 'textures/gui/intro': 'intro_texture' };
+  const LANG_PATH = /assets\/([^/]+)\/lang\/([a-z_]+)\.json$/;
+  const ASSET_PATH = /assets\/([^/]+)\/(.+)\/([^/]+)\.(ogg|png)$/;
+  const TRAINER_PATH = new RegExp(`data/([^/]+)/${ROOT}/trainers/(.+)\\.json$`);
+  const INTRO_PATH = new RegExp(`data/([^/]+)/${ROOT}/intro/(.+)\\.json$`);
+  const ADVANCEMENT_PATH = /data\/([^/]+)\/advancements?\/(.+)\.json$/;
+
+  /** Whether readZip would take anything from an entry of this name. */
+  const recognised = (name) => {
+    if (LANG_PATH.test(name) || TRAINER_PATH.test(name) || INTRO_PATH.test(name) || ADVANCEMENT_PATH.test(name)) return true;
+    const asset = name.match(ASSET_PATH);
+    return Boolean(asset && ASSET_KINDS[asset[2]]);
+  };
+
+  /**
+   * Opens an archive without touching the pack, and says how many entries it would bring.
+   * An import replaces the pack, so this is asked first: an archive that is not one, or holds
+   * nothing of ours, must not cost the author what they had.
+   */
+  const openZip = async (file) => {
     const archive = await JSZip.loadAsync(file);
+    const count = Object.values(archive.files).filter((item) => !item.dir && recognised(item.name)).length;
+    return { archive, count };
+  };
+
+  /**
+   * A pack archive, read back into the list - anything outside our folders is ignored.
+   * `loaded` is what openZip already opened, so the archive is not read twice.
+   */
+  const readZip = async (file, loaded) => {
+    const archive = loaded || await JSZip.loadAsync(file);
     const entries = Object.values(archive.files).filter((item) => !item.dir);
     let found = 0;
 
@@ -505,9 +554,29 @@ description=${tomlString(state.description || state.namespace)}
     // over from whatever was loaded before - an import replaces, it does not inherit.
     state.archive = entries.some((item) => item.name.endsWith('fabric.mod.json') || item.name.endsWith('neoforge.mods.toml')) ? 'jar' : 'zip';
 
+    // What each sound file answers to, read before the files themselves: the key in sounds.json
+    // is what trainers name, and it need not be the file's name (`battle_music.jacinthe` plays
+    // `battle_music/jacinthe_battle`). Keyed by `<ns>:<path>`, the way sounds.json names a file.
+    const soundEntries = new Map();
+    for (const item of entries) {
+      const at = item.name.match(/assets\/([^/]+)\/sounds\.json$/);
+      if (!at) continue;
+      try {
+        const sounds = JSON.parse(await item.async('string'));
+        Object.entries(sounds).forEach(([key, entry]) => {
+          ((entry && entry.sounds) || []).forEach((sound) => {
+            const name = typeof sound === 'string' ? sound : sound && sound.name;
+            if (!name) return;
+            const full = name.includes(':') ? name : `${at[1]}:${name}`;
+            if (!soundEntries.has(full)) soundEntries.set(full, { key, subtitle: entry.subtitle });
+          });
+        });
+      } catch (e) { /* a sounds.json we cannot read is one the game could not read either */ }
+    }
+
     // The assets half first, so a trainer read afterwards already has its music to point at.
     for (const item of entries) {
-      const lang = item.name.match(/assets\/([^/]+)\/lang\/([a-z_]+)\.json$/);
+      const lang = item.name.match(LANG_PATH);
       if (lang) {
         try {
           state.namespace = lang[1];
@@ -518,37 +587,36 @@ description=${tomlString(state.description || state.namespace)}
         continue;
       }
 
-      const kind = { 'sounds/battle_music': 'music', 'sounds/intro': 'sound',
-                     'textures/trainers': 'skin', 'textures/gui/intro': 'intro_texture' };
-      const asset = item.name.match(/assets\/([^/]+)\/(.+)\/([^/]+)\.(ogg|png)$/);
-      if (asset && kind[asset[2]]) {
+      const asset = item.name.match(ASSET_PATH);
+      const kind = asset && ASSET_KINDS[asset[2]];
+      if (kind) {
         state.namespace = asset[1];
         const blob = await item.async('blob');
-        await addAsset(new File([blob], asset[3] + '.' + asset[4]), kind[asset[2]]);
+        const added = await addAsset(new File([blob], asset[3] + '.' + asset[4]), kind);
+        if (kind === 'music' || kind === 'sound') {
+          const sound = soundEntries.get(`${asset[1]}:${asset[2].replace(/^sounds\//, '')}/${asset[3]}`);
+          if (sound) {
+            added.key = sound.key;
+            if (sound.subtitle) added.subtitleKey = sound.subtitle;
+          }
+        }
         found += 1;
       }
     }
 
     // The subtitle of a sound is written in sounds.json and said in the lang files, so it only
     // comes back once both have been read - and it is given back its text rather than its key.
-    const soundsFile = entries.find((item) => item.name.endsWith(`assets/${state.namespace}/sounds.json`));
-    if (soundsFile) {
-      try {
-        const sounds = JSON.parse(await soundsFile.async('string'));
-        Object.entries(sounds).forEach(([key, entry]) => {
-          if (!entry || !entry.subtitle) return;
-          const asset = state.assets.find((one) => Assets.soundKey(one) === key);
-          if (!asset) return;
-          const said = languages().map((code) => (state.lang[code] || {})[entry.subtitle]).find(Boolean);
-          asset.subtitle = said || entry.subtitle;
-        });
-      } catch (e) { /* a sounds.json we cannot read is one the game could not read either */ }
-    }
+    state.assets.forEach((asset) => {
+      if (!asset.subtitleKey) return;
+      const said = languages().map((code) => (state.lang[code] || {})[asset.subtitleKey]).find(Boolean);
+      asset.subtitle = said || asset.subtitleKey;
+    });
+    save();
 
     for (const item of entries) {
-      const trainer = item.name.match(new RegExp(`data/([^/]+)/${ROOT}/trainers/(.+)\\.json$`));
-      const intro = item.name.match(new RegExp(`data/([^/]+)/${ROOT}/intro/(.+)\\.json$`));
-      const advancement = item.name.match(/data\/([^/]+)\/advancements?\/(.+)\.json$/);
+      const trainer = item.name.match(TRAINER_PATH);
+      const intro = item.name.match(INTRO_PATH);
+      const advancement = item.name.match(ADVANCEMENT_PATH);
       const match = trainer || intro || advancement;
       if (!match) continue;
 
@@ -581,7 +649,7 @@ description=${tomlString(state.description || state.namespace)}
 
   return {
     state, add, remove, duplicate, select, current, sorted, clear, blank,
-    pathOf, idOf, json, zip, build, downloadOne, readJson, readZip, restore, save,
+    pathOf, idOf, json, zip, build, downloadOne, readJson, openZip, readZip, restore, save,
     addAsset, removeAsset, renameAsset, references,
     usedKeys, looksLikeKey, languages, setTranslation, addLanguage, removeLanguage,
     onChange(fn) { listeners.push(fn); },

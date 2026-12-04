@@ -15,7 +15,10 @@ function editor(scripts, globals = {}) {
   for (const script of scripts) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', script + '.js'), 'utf8'), context, { filename: script + '.js' });
   }
-  return vm.runInContext('({' + scripts.map(name => name[0].toUpperCase() + name.slice(1)).join(',') + '})', context);
+  // A script whose global is not its capitalised name (schema.js defines SCHEMA) is loaded for
+  // its side effects and comes back undefined rather than failing the whole helper.
+  return vm.runInContext('({' + scripts.map(name => name[0].toUpperCase() + name.slice(1))
+    .map(name => `${name}: typeof ${name} === 'undefined' ? undefined : ${name}`).join(',') + '})', context);
 }
 
 // Capture the archive API boundary. Compression and IndexedDB belong to their libraries.

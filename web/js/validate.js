@@ -301,6 +301,12 @@ const Validate = (() => {
           name + ' : une image sans texture est retirée au chargement.',
           label + ': an image with no texture is dropped at load.');
       }
+      if (layer.type === 'image' && (layer.width === undefined || layer.width === null
+          || layer.height === undefined || layer.height === null)) {
+        say(found, 'error',
+          name + ' : une image sans largeur ou sans hauteur est retirée au chargement.',
+          label + ': an image with no width or no height is dropped at load.');
+      }
       if (layer.type === 'image' && layer.texture && !NAMESPACED.test(layer.texture)) {
         say(found, 'error',
           name + ' : la texture s’écrit mon_pack:textures/gui/intro/logo.png.',
@@ -338,6 +344,61 @@ const Validate = (() => {
       say(found, 'info',
         'La dernière entrée se termine juste avant la fin : le joueur ne peut passer l’écran qu’à ce moment-là.',
         'The last entrance lands right at the end: the player cannot skip the screen before that.');
+    }
+  };
+
+  /* ---- whole numbers ---------------------------------------------------- */
+
+  const fraction = (value) => typeof value === 'number' && !Number.isInteger(value);
+
+  /**
+   * The `int` fields of the schema that hold a fraction. They are Kotlin Ints: Gson throws on
+   * 12.5 there, and the mod drops the whole file rather than the field.
+   */
+  const wholeNumbers = (fields, doc, found, where) => {
+    if (!doc || typeof doc !== 'object') return;
+    fields.forEach((field) => {
+      const value = doc[field.k];
+      if (value === undefined || value === null) return;
+      const fr = (where.fr ? where.fr + ' › ' : '') + field.l.fr;
+      const en = (where.en ? where.en + ' › ' : '') + field.l.en;
+      if (field.t === 'group') {
+        wholeNumbers(field.fields, value, found, { fr, en });
+      } else if (field.t === 'objlist' && Array.isArray(value)) {
+        value.forEach((one) => wholeNumbers(field.fields, one, found, { fr, en }));
+      } else if ((field.int && fraction(value))
+          || (field.t === 'offset' && Array.isArray(value) && value.some(fraction))
+          || (field.t === 'area' && [value.from, value.to].some((corner) => Array.isArray(corner) && corner.some(fraction)))) {
+        say(found, 'error',
+          fr + ' : un nombre entier est attendu. Avec une virgule, le mod rejette tout le fichier.',
+          en + ': a whole number is expected. With a fraction, the mod rejects the whole file.');
+      }
+    });
+  };
+
+  /** The whole-number check for one file, against the schema when it is loaded. */
+  const integers = (entry, found) => {
+    if (typeof SCHEMA === 'undefined') return;
+    const top = { fr: '', en: '' };
+    if (entry.kind === 'trainer') wholeNumbers(SCHEMA.TRAINER, entry.doc, found, top);
+    if (entry.kind === 'category') wholeNumbers(SCHEMA.CATEGORY, entry.doc, found, top);
+    if (entry.kind === 'intro') {
+      wholeNumbers(SCHEMA.INTRO_FILE, entry.doc, found, top);
+      (entry.doc.layers || []).forEach((layer, index) => {
+        const type = SCHEMA.LAYERS[layer && layer.type];
+        if (!type) return;
+        wholeNumbers([...SCHEMA.LAYER_COMMON, ...type.fields], layer, found,
+          { fr: 'Calque #' + (index + 1), en: 'Layer #' + (index + 1) });
+      });
+    }
+    if (entry.kind === 'advancement') {
+      Object.values(entry.doc.criteria || {}).forEach((criterion) => {
+        if (fraction(((criterion || {}).conditions || {}).count)) {
+          say(found, 'error',
+            'Le count d’un critère doit être un nombre entier.',
+            'A criterion’s count has to be a whole number.');
+        }
+      });
     }
   };
 
@@ -379,6 +440,7 @@ const Validate = (() => {
     if (entry.kind === 'trainer') trainer(entry.doc, found, pack);
     if (entry.kind === 'intro') intro(entry.doc, found, pack);
     if (entry.kind === 'advancement') advancement(entry.doc, found);
+    integers(entry, found);
     return found;
   };
 

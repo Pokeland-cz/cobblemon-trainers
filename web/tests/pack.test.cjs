@@ -127,3 +127,35 @@ test('clearing a pack removes its asset bytes as well as metadata', async () => 
   assert.equal(Pack.state.files.length, 0);
   assert.equal(Pack.current(), null);
 });
+
+test('an imported sound keeps its sounds.json key and subtitle when it differs from the file name', async () => {
+  const result = editor(['assets', 'pack'], { JSZip: Archive, File });
+  const { Pack, Assets } = result;
+  const blobs = new Map();
+  Assets.put = async (id, blob) => blobs.set(id, blob);
+  Assets.get = async id => blobs.get(id);
+  const archive = new Archive()
+    .file('assets/demo/sounds.json', JSON.stringify({
+      'battle_music.jacinthe': { subtitle: 'demo.subtitles.theme', sounds: [{ name: 'demo:battle_music/jacinthe_battle', stream: true }] }
+    }))
+    .file('assets/demo/sounds/battle_music/jacinthe_battle.ogg', 'ogg')
+    .file('assets/demo/lang/fr_fr.json', JSON.stringify({ 'demo.subtitles.theme': 'Thème' }));
+  const opened = await Pack.openZip(archive);
+  assert.equal(opened.count, 2);
+  await Pack.readZip(null, opened.archive);
+  const music = Pack.state.assets[0];
+  assert.equal(Assets.reference(music, 'demo'), 'demo:battle_music.jacinthe');
+  assert.equal(music.subtitle, 'Thème');
+  const sounds = JSON.parse((await Pack.build()).files['assets/demo/sounds.json']);
+  assert.deepEqual(Object.keys(sounds), ['battle_music.jacinthe']);
+  assert.equal(sounds['battle_music.jacinthe'].subtitle, 'demo.subtitles.theme');
+  assert.equal(sounds['battle_music.jacinthe'].sounds[0].name, 'demo:battle_music/jacinthe_battle');
+});
+
+test('an archive holding nothing of ours is recognised as such before anything is cleared', async () => {
+  const { Pack } = setup();
+  Pack.add('trainer', 'erika', {});
+  const opened = await Pack.openZip(new Archive().file('README.txt', 'hello'));
+  assert.equal(opened.count, 0);
+  assert.equal(Pack.state.files.length, 1);
+});

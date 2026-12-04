@@ -57,6 +57,12 @@ const Preview = (() => {
     images.delete('drop:' + id);
   };
 
+  /** Lets go of every image a pack handed in, so a cleared pack draws none of them. */
+  const forget = () => {
+    dropped.clear();
+    [...images.keys()].filter((id) => id.startsWith('drop:')).forEach((id) => images.delete(id));
+  };
+
   /* ---- skins ----------------------------------------------------------- */
 
   const skins = new Map();
@@ -559,6 +565,6 @@ const Preview = (() => {
     return boxes;
   };
 
-  return { frame, give, texture, skin, extent, rest, restBox, anchorX, anchorY, orderedLayers,
+  return { frame, give, forget, texture, skin, extent, rest, restBox, anchorX, anchorY, orderedLayers,
            WIDTH, HEIGHT, onRepaint: null, drawFlatSkin: figure };
 })();

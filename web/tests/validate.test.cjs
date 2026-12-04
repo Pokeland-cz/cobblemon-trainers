@@ -38,3 +38,15 @@ test('pack validation detects overwrite and missing translations in one key scan
   assert.ok(found.some(message => message.level === 'error' && message.en.includes('overwrites')));
   assert.ok(found.some(message => message.level === 'warn' && message.en.includes('no text')));
 });
+
+test('image layers without a size and fractional Int fields are errors', () => {
+  const { Validate } = editor(['schema', 'validate']);
+  const found = Validate.file({ kind: 'intro', path: 'demo', doc: {
+    duration: 100.5,
+    layers: [{ type: 'image', texture: 'demo:textures/gui/intro/a.png', width: 10, offset: [1.5, 0] }]
+  } }, null);
+  const errors = found.filter((one) => one.level === 'error').map((one) => one.en);
+  assert.ok(errors.some((text) => text.includes('no width or no height')));
+  assert.ok(errors.some((text) => text.startsWith('Duration (ticks)')));
+  assert.ok(errors.some((text) => text.startsWith('Layer #1 › Offset')));
+});

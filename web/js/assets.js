@@ -61,13 +61,21 @@ const Assets = (() => {
     request.onerror = () => reject(request.error);
   });
 
+  /*
+   * Settled on the transaction, not the request: a write is only on disk once the transaction
+   * completes, and a quota error aborts it after the request itself said success. Resolving
+   * early let a file that was never stored look stored.
+   */
   const run = async (mode, work) => {
     const base = await open();
     return new Promise((resolve, reject) => {
       const transaction = base.transaction(STORE, mode);
       const request = work(transaction.objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      let result;
+      request.onsuccess = () => { result = request.result; };
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error || request.error);
+      transaction.onabort = () => reject(transaction.error || request.error || new Error('aborted'));
     });
   };
 
@@ -96,9 +104,18 @@ const Assets = (() => {
   const path = (asset, namespace) =>
     `assets/${namespace}/${KINDS[asset.kind].folder}/${asset.name}.${KINDS[asset.kind].ext}`;
 
-  /** The sounds.json entry a sound answers to, without its namespace. */
+  /**
+   * The sounds.json entry a sound answers to, without its namespace.
+   *
+   * An imported sound keeps the key its pack gave it (`asset.key`): a key and a file name are
+   * two things, and the example pack's `battle_music.jacinthe` plays `jacinthe_battle.ogg`.
+   * Deriving the key from the file again would break every trainer that names the track.
+   */
   const soundKey = (asset) =>
-    (asset.kind === 'music' ? 'battle_music.' : 'intro.') + asset.name;
+    asset.key || (asset.kind === 'music' ? 'battle_music.' : 'intro.') + asset.name;
+
+  /** The translation key of a sound's subtitle, the imported one when there was one. */
+  const subtitleKey = (asset, namespace) => asset.subtitleKey || `${namespace}.subtitles.${asset.name}`;
 
   /** What a pack writes in a field to reach this file. */
   const reference = (asset, namespace) => {
@@ -123,14 +140,14 @@ const Assets = (() => {
     const out = {};
     sounds.forEach((asset) => {
       const entry = { sounds: [{ name: soundPath(asset, namespace), stream: asset.kind === 'music' }] };
-      if (asset.subtitle) entry.subtitle = `${namespace}.subtitles.${asset.name}`;
+      if (asset.subtitle) entry.subtitle = subtitleKey(asset, namespace);
       out[soundKey(asset)] = entry;
     });
     return out;
   };
 
   return {
-    KINDS, slug, kindOfFile, path, reference, soundKey, soundsJson,
+    KINDS, slug, kindOfFile, path, reference, soundKey, subtitleKey, soundsJson,
     put, get, drop, keys
   };
 })();

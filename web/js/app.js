@@ -79,6 +79,43 @@ const App = (() => {
   const isArchive = (name) => /\.(zip|jar)$/i.test(name);
 
   /**
+   * A multi-line question. window.prompt is one line: a Showdown export pasted in it lost
+   * every newline, and with them every Pokémon but a single run-on line.
+   *
+   * @return the text typed, or null if the author cancelled.
+   */
+  const askText = (title, hint) => new Promise((resolve) => {
+    const dialog = el('dialog', 'text-dialog');
+    const form = el('form');
+    form.method = 'dialog';
+    form.appendChild(el('h3', null, title));
+    if (hint) form.appendChild(el('p', 'field-hint', hint));
+    const area = el('textarea', 'input mono team-area');
+    area.rows = 14;
+    area.spellcheck = false;
+    form.appendChild(area);
+    const row = el('div', 'row');
+    const cancel = el('button', 'btn btn-ghost', T('dialog.cancel'));
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => dialog.close(''));
+    const ok = el('button', 'btn btn-primary', T('dialog.ok'));
+    ok.type = 'submit';
+    ok.value = 'ok';
+    row.appendChild(cancel);
+    row.appendChild(ok);
+    form.appendChild(row);
+    dialog.appendChild(form);
+    dialog.addEventListener('close', () => {
+      const text = dialog.returnValue === 'ok' ? area.value : null;
+      dialog.remove();
+      resolve(text);
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    area.focus();
+  });
+
+  /**
    * An archive is a whole pack, so importing one *replaces* what is loaded rather than
    * pouring into it: two packs merged share a namespace, and their files would answer to ids
    * neither author wrote. A single `.json` keeps merging - that one is a file, not a pack.
@@ -98,6 +135,53 @@ const App = (() => {
     resetView();
     await Pack.clear();
     return true;
+  };
+
+  /**
+   * Reads archives and lone JSON files into the pack, the one path for the file picker and
+   * for a drop.
+   *
+   * Every archive is opened and looked through *before* the pack is cleared: a corrupt zip,
+   * or one holding nothing of ours, used to erase the pack and then fail with nothing to show.
+   * Now it is refused while the pack is still whole.
+   */
+  const importFiles = async (chosen) => {
+    try {
+      const opened = new Map();
+      for (const one of chosen.filter((item) => isArchive(item.name))) {
+        let read;
+        try {
+          read = await Pack.openZip(one);
+        } catch (error) {
+          window.alert(T('pack.import.unreadable', one.name));
+          return;
+        }
+        if (read.count === 0) window.alert(T('pack.import.nothing', one.name));
+        else opened.set(one, read);
+      }
+      const jsons = chosen.filter((item) => !isArchive(item.name));
+      if (opened.size === 0 && jsons.length === 0) return;
+      // Asked once for the whole selection: clearing between two archives of one import would
+      // let the second quietly eat the first.
+      if (opened.size > 0 && !(await makeRoomForImport())) return;
+      for (const one of chosen) {
+        if (opened.has(one)) {
+          const found = await Pack.readZip(one, opened.get(one).archive);
+          if (!found) window.alert(T('pack.import.nothing', one.name));
+        } else if (!isArchive(one.name)) {
+          try {
+            Pack.readJson(await one.text(), one.name);
+          } catch (error) {
+            window.alert(T('pack.import.unreadable', one.name));
+          }
+        }
+      }
+    } catch (error) {
+      window.alert(T('pack.import.failed', (error && error.message) || String(error)));
+    } finally {
+      // An archive brings its images with it; the preview draws them only once it is handed them.
+      feedAll();
+    }
   };
 
   /** Back to a first visit, without touching what is a preference rather than a place. */
@@ -495,8 +579,8 @@ const App = (() => {
 
     const paste = el('button', 'btn btn-small btn-ghost', T('team.paste'));
     paste.type = 'button';
-    paste.addEventListener('click', () => {
-      const text = window.prompt(T('team.paste'));
+    paste.addEventListener('click', async () => {
+      const text = await askText(T('team.paste'), T('team.paste.hint'));
       if (!text) return;
       const split = text.split(/\n\s*\n/).map((one) => one.trim()).filter(Boolean);
       entry.doc.team = [...team, ...split];
@@ -1268,47 +1352,79 @@ const App = (() => {
       return wrap;
     }
 
+    /*
+     * The form edits a few fields of the file, not the file. Rendering it writes nothing, and
+     * an edit touches only what it names: a pack's own `background`, a `{"translate": …}`
+     * title, a second criterion or a vanilla trigger all come back exactly as they went in.
+     */
     const doc = entry.doc;
-    doc.display = doc.display || {};
-    doc.criteria = doc.criteria || {};
-    const name = Object.keys(doc.criteria)[0] || 'defeated';
-    doc.criteria[name] = doc.criteria[name] || { trigger: 'cobblemon-trainers:trainer_defeated', conditions: {} };
-    const criterion = doc.criteria[name];
-    criterion.trigger = 'cobblemon-trainers:trainer_defeated';
-    criterion.conditions = criterion.conditions || {};
-    doc.requirements = [[name]];
+    const TRIGGER = 'cobblemon-trainers:trainer_defeated';
+    const names = Object.keys(doc.criteria || {});
+    const name = names[0] || 'defeated';
+    const existing = (doc.criteria || {})[name];
+    // One criterion of ours is what the form knows how to say. Anything else stays in the JSON tab.
+    const editable = names.length <= 1 && (!existing || existing.trigger === TRIGGER);
+    const conditionsOf = () => ((doc.criteria || {})[name] || {}).conditions || {};
+    const display = doc.display || {};
 
-    const model = {
-      title: typeof doc.display.title === 'string' ? doc.display.title : (doc.display.title || {}).translate || '',
-      description: typeof doc.display.description === 'string' ? doc.display.description : (doc.display.description || {}).translate || '',
-      icon: (doc.display.icon || {}).id || '',
-      frame: doc.display.frame || 'task',
-      toast: doc.display.show_toast !== false,
-      announce: doc.display.announce_to_chat !== false,
-      hidden: Boolean(doc.display.hidden),
-      parent: doc.parent || '',
-      trainer: criterion.conditions.trainer || '',
-      category: criterion.conditions.category || '',
-      pack: criterion.conditions.pack || '',
-      count: criterion.conditions.count
+    /** The words of a text component, whether written as a string or as an object. */
+    const textOf = (component) => (typeof component === 'string'
+      ? component
+      : (component && (component.translate ?? component.text)) || '');
+    /** The same component with new words, in the shape it already had. */
+    const withText = (component, value) => {
+      if (!component || typeof component !== 'object') return value;
+      const key = 'translate' in component || !('text' in component) ? 'translate' : 'text';
+      return { ...component, [key]: value };
     };
 
-    const apply = () => {
-      doc.display = {
-        icon: { id: model.icon || 'cobblemon:poke_ball' },
-        title: model.title,
-        description: model.description,
-        frame: model.frame
-      };
-      if (model.toast === false) doc.display.show_toast = false;
-      if (model.announce === false) doc.display.announce_to_chat = false;
-      if (model.hidden) doc.display.hidden = true;
-      if (model.parent) doc.parent = model.parent; else delete doc.parent;
+    const model = {
+      title: textOf(display.title),
+      description: textOf(display.description),
+      icon: (display.icon || {}).id || '',
+      frame: display.frame || 'task',
+      toast: display.show_toast !== false,
+      announce: display.announce_to_chat !== false,
+      hidden: Boolean(display.hidden),
+      parent: doc.parent || '',
+      trainer: conditionsOf().trainer || '',
+      category: conditionsOf().category || '',
+      pack: conditionsOf().pack || '',
+      count: conditionsOf().count
+    };
+    const before = { ...model };
 
-      const conditions = {};
-      ['trainer', 'category', 'pack'].forEach((key) => { if (model[key]) conditions[key] = model[key]; });
-      if (model.count !== undefined && model.count !== null && model.count !== '') conditions.count = Number(model.count);
-      criterion.conditions = conditions;
+    const apply = () => {
+      const edited = Object.keys(model).filter((key) => model[key] !== before[key]);
+      Object.assign(before, model);
+      const has = (...keys) => keys.some((key) => edited.includes(key));
+
+      if (has('title', 'description', 'icon', 'frame', 'toast', 'announce', 'hidden')) {
+        const out = doc.display = doc.display || {};
+        if (has('title')) out.title = withText(out.title, model.title);
+        if (has('description')) out.description = withText(out.description, model.description);
+        if (has('icon')) out.icon = { ...(out.icon || {}), id: model.icon || 'cobblemon:poke_ball' };
+        if (has('frame')) out.frame = model.frame;
+        if (has('toast')) { if (model.toast === false) out.show_toast = false; else delete out.show_toast; }
+        if (has('announce')) { if (model.announce === false) out.announce_to_chat = false; else delete out.announce_to_chat; }
+        if (has('hidden')) { if (model.hidden) out.hidden = true; else delete out.hidden; }
+      }
+      if (has('parent')) { if (model.parent) doc.parent = model.parent; else delete doc.parent; }
+
+      if (editable && has('trainer', 'category', 'pack', 'count')) {
+        doc.criteria = doc.criteria || {};
+        const criterion = doc.criteria[name] = doc.criteria[name] || { trigger: TRIGGER };
+        const conditions = { ...(criterion.conditions || {}) };
+        ['trainer', 'category', 'pack'].forEach((key) => {
+          if (model[key]) conditions[key] = model[key]; else delete conditions[key];
+        });
+        if (model.count !== undefined && model.count !== null && model.count !== '') conditions.count = Number(model.count);
+        else delete conditions.count;
+        criterion.conditions = conditions;
+        if (!Array.isArray(doc.requirements) || !doc.requirements.some((one) => Array.isArray(one) && one.includes(name))) {
+          doc.requirements = [[name]];
+        }
+      }
       Pack.save();
       renderSidebar();
       renderChecks(entry);
@@ -1329,12 +1445,14 @@ const App = (() => {
         h: t('ID complet, ou chemin nu pour tous les namespaces.', 'A full id, or a bare path for every namespace.') },
       { k: 'category', t: 'str', def: '', l: t('Catégorie', 'Category') },
       { k: 'pack', t: 'str', def: '', l: t('Pack', 'Pack') },
-      { k: 'count', t: 'num', def: null, min: 1, l: t('Combien de dresseurs différents', 'How many different trainers'),
+      { k: 'count', t: 'num', int: true, def: null, min: 1, l: t('Combien de dresseurs différents', 'How many different trainers'),
         h: t('Les quatre conditions se cumulent. Sans aucune, le premier dresseur battu valide.',
              'The four conditions add up. With none, the first trainer defeated grants it.') }
     ];
 
-    wrap.appendChild(Form.render(fields, model, apply));
+    const conditionKeys = ['trainer', 'category', 'pack', 'count'];
+    wrap.appendChild(Form.render(editable ? fields : fields.filter((field) => !conditionKeys.includes(field.k)), model, apply));
+    if (!editable) wrap.appendChild(el('p', 'field-hint', T('advancement.criteria.json')));
     return wrap;
   };
 
@@ -1389,12 +1507,30 @@ const App = (() => {
       await feedPreview(asset);
       return asset;
     } catch (error) {
-      window.alert(T('assets.wrong', error.message));
+      window.alert(error && error.wrongType
+        ? T('assets.wrong', error.message)
+        : T('assets.storage', (error && (error.message || error.name)) || String(error)));
       return null;
     }
   };
 
+  /*
+   * The one track being listened to. One at a time, stopped by the same button that started
+   * it, and its object URL let go of when it stops - a URL per click used to pin every blob
+   * ever played, and a disabled button left nothing that could stop a three-minute theme.
+   */
+  let listening = null;
+
+  const stopListening = () => {
+    if (!listening) return;
+    listening.audio.pause();
+    URL.revokeObjectURL(listening.url);
+    listening = null;
+  };
+
   const renderAssets = () => {
+    // A track whose file was removed has nothing left to stop it from.
+    if (listening && !Pack.state.assets.some((asset) => asset.id === listening.id)) stopListening();
     const wrap = el('div', 'editor-body');
     // A thumbnail asks for an image that may still be loading; when it lands, draw this again.
     Preview.onRepaint = () => { if (Pack.state.selected === '__assets__') render(); };
@@ -1441,18 +1577,26 @@ const App = (() => {
         line.appendChild(el('span', 'muted small', size(asset.size)));
 
         if (kind === 'music' || kind === 'sound') {
-          const listen = el('button', 'btn btn-ghost btn-mini', '▶');
+          const on = listening && listening.id === asset.id;
+          const listen = el('button', 'btn btn-ghost btn-mini', on ? '■' : '▶');
           listen.type = 'button';
-          listen.title = T('assets.listen');
+          listen.title = T(on ? 'assets.stop' : 'assets.listen');
           listen.addEventListener('click', async () => {
+            const was = listening && listening.id;
+            stopListening();
+            if (was === asset.id) { render(); return; }
             const blob = await Assets.get(asset.id);
             if (!blob) return;
-            const audio = new Audio(URL.createObjectURL(blob));
+            const url = URL.createObjectURL(blob);
+            const audio = new Audio(url);
             audio.volume = 0.5;
-            audio.play();
-            listen.disabled = true;
-            audio.addEventListener('ended', () => { listen.disabled = false; });
-            listen.addEventListener('dblclick', () => { audio.pause(); listen.disabled = false; });
+            listening = { id: asset.id, audio, url };
+            // Only this track's own end stops it: a play() cut short by the next click must not
+            // stop the track that click started.
+            const done = () => { if (listening && listening.audio === audio) { stopListening(); render(); } };
+            audio.addEventListener('ended', done);
+            audio.play().catch(done);
+            render();
           });
           line.appendChild(listen);
 
@@ -1463,7 +1607,7 @@ const App = (() => {
           subtitle.addEventListener('change', () => {
             asset.subtitle = subtitle.value.trim();
             if (asset.subtitle) {
-              Pack.setTranslation('fr_fr', Pack.state.namespace + '.subtitles.' + asset.name, asset.subtitle);
+              Pack.setTranslation('fr_fr', Assets.subtitleKey(asset, Pack.state.namespace), asset.subtitle);
             }
             Pack.changed();
           });
@@ -1603,6 +1747,10 @@ const App = (() => {
     if (entry.doc.location) {
       ['label', 'arrival', 'busy'].forEach((field) => move(entry.doc.location, field, field));
     }
+    if (entry.doc.vantrainers) {
+      move(entry.doc.vantrainers, 'message', 'level_refusal');
+      move(entry.doc.vantrainers, 'labelMessage', 'label_refusal');
+    }
     Pack.changed();
   };
 
@@ -1641,6 +1789,8 @@ const App = (() => {
 
   const render = () => {
     if (preview.raf) cancelAnimationFrame(preview.raf);
+    // A theme keeps playing while its page is redrawn, not once the author has moved on.
+    if (Pack.state.selected !== '__assets__') stopListening();
     // Everything the intro editor holds points at DOM that is about to be thrown away. An
     // image finishing its download asks the stage to repaint itself, and it must not find one
     // belonging to a file nobody has open any more.
@@ -1824,13 +1974,7 @@ const App = (() => {
     file.addEventListener('change', async () => {
       const chosen = [...file.files];
       file.value = '';
-      // Asked once for the whole selection: clearing between two archives of one import would
-      // let the second quietly eat the first.
-      if (chosen.some((one) => isArchive(one.name)) && !(await makeRoomForImport())) return;
-      for (const one of chosen) {
-        if (isArchive(one.name)) await Pack.readZip(one);
-        else Pack.readJson(await one.text(), one.name);
-      }
+      await importFiles(chosen);
     });
 
     document.body.addEventListener('dragover', (event) => event.preventDefault());
@@ -1838,13 +1982,9 @@ const App = (() => {
       if (!event.dataTransfer.files.length) return;
       const one = event.dataTransfer.files[0];
       const name = one.name.toLowerCase();
-      if (isArchive(name)) {
+      if (isArchive(name) || name.endsWith('.json')) {
         event.preventDefault();
-        if (!(await makeRoomForImport())) return;
-        await Pack.readZip(one);
-      } else if (name.endsWith('.json')) {
-        event.preventDefault();
-        Pack.readJson(await one.text(), one.name);
+        await importFiles([one]);
       } else if (name.endsWith('.ogg') || name.endsWith('.png')) {
         // A file dropped on nothing in particular is judged by what is open: a png while an
         // intro is being written is a layer's image, anywhere else it is a skin.
