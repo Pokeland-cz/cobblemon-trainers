@@ -80,6 +80,26 @@ How it behaves:
 The skins `vantrainers:textures/trainers/<name>.png` of all 24 gym leaders of Kanto (Brock to Giovanni),
 Johto (Falkner to Clair) and Hoenn (Roxanne to Wallace) are included in the jar.
 
+### Backported from upstream
+
+Taken from the upstream releases 2.0.0 to 2.2.1, without the rest of those versions (leagues,
+automatic levels, the Battle Phone split into its own mod):
+
+- **Mega Evolution reset:** a trainer who won a battle kept their Pokémon's battle form (a Mega
+  Evolution) and started the next battle already Mega Evolved, unable to Mega Evolve again. The
+  team's forms are now restored after every battle. A trainer already stuck in a Mega form is
+  fixed by respawning it (the **Respawn** button of its spawner block).
+- **`entity` block:** `invulnerable: true` keeps players, mobs and the world from hurting the
+  trainer, `pushable: false` keeps entities from shoving it. With `invulnerable`, the trainer can
+  answer a player's blow with `messages.hit`.
+- **Command rewards:** a reward can be `"command": "..."` instead of an item, run as the winner
+  (`{player}` is replaced by their name).
+- **`messages.alreadyDefeated`:** the trainer's own line for a player who has already beaten them
+  and may not have a rematch.
+
+The fields are described in `docs/DATAPACK.md`. Also fixes the missing translation of the example
+trainer Mr. Azertor's `locked` line.
+
 ### Other changes
 
 - The version is `1.1.3+pokeland.1`, so the jar can be told apart from the official release.
@@ -181,6 +201,26 @@ Jak se to chová:
 
 Skiny `vantrainers:textures/trainers/<jméno>.png` všech 24 vedoucích gymů z Kanta (Brock až Giovanni),
 Johta (Falkner až Clair) a Hoennu (Roxanne až Wallace) jsou přibalené v jaru.
+
+### Převzato z upstreamu
+
+Převzato z upstreamových verzí 2.0.0 až 2.2.1, bez zbytku těch verzí (ligy, automatický level,
+Battle Phone jako samostatný mód):
+
+- **Návrat mega formy:** trenér, který vyhrál, si nechal bojovou formu Pokémona (mega evoluci)
+  a do další bitvy šel už jako mega, takže znovu mega-evolvovat nemohl. Formy týmu se teď po každé
+  bitvě vrátí. Trenéra, který už v mega formě uvízl, spraví respawn (tlačítko **Respawnout** na jeho
+  bloku).
+- **Blok `entity`:** `invulnerable: true` znamená, že trenéra nezraní hráči, moby ani svět,
+  `pushable: false`, že ho entity nestrkají. Nezranitelný trenér může na úder hráče odpovědět
+  hláškou `messages.hit`.
+- **Odměny v podobě příkazu:** odměna může být místo předmětu `"command": "..."`, spuštěná za
+  vítěze (`{player}` se nahradí jeho jménem).
+- **`messages.alreadyDefeated`:** vlastní hláška trenéra pro hráče, který ho už porazil a nemá
+  nárok na odvetu.
+
+Pole jsou popsaná v `docs/DATAPACK.md`. Opravuje i chybějící překlad hlášky `locked` ukázkového
+trenéra Mr. Azertora.
 
 ### Další změny
 
