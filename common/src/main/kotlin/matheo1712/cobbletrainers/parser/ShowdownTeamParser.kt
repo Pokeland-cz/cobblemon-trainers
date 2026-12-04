@@ -79,18 +79,51 @@ object ShowdownTeamParser {
      * pasted as a string. An entry holding several of them, blank line and all, is split like
      * any Showdown text rather than refused.
      */
-    fun parse(teamEntries: List<String>): List<PokemonProperties> {
-        val result = mutableListOf<PokemonProperties>()
+    fun parse(teamEntries: List<String>): List<PokemonProperties> = prepare(teamEntries).map { it.toProperties() }
+
+    /**
+     * Reads a trainer's `team` array down to what [PreparedPokemon] keeps, warning once about
+     * everything it drops.
+     *
+     * This is the expensive half of [parse] - every move through `Moves.getByName`, every
+     * unqualified held item through the whole item registry, every aspect through the species
+     * features - and its answer only changes with the pack. A caller that builds the same team
+     * again and again keeps this and calls [PreparedPokemon.toProperties] each time.
+     */
+    fun prepare(teamEntries: List<String>): List<PreparedPokemon> {
+        val result = mutableListOf<PreparedPokemon>()
 
         for (block in blocksOf(teamEntries)) {
             try {
-                result.add(parsePokemon(block))
+                result.add(preparePokemon(block))
             } catch (e: Exception) {
                 LOGGER.warn("Failed to parse a Pokémon: {}\n{}", e.message, block.joinToString("\n"))
             }
         }
 
         return result
+    }
+
+    /**
+     * One Pokémon of a team, read and checked: the property string Cobblemon parses, and the
+     * two values that cannot ride in it because they may contain spaces.
+     *
+     * Kept as text rather than as [PokemonProperties] because a `PokemonProperties` is mutable
+     * - a spawn writes the trainer-wide level onto it - and its `copy()` loses the nickname.
+     * [toProperties] builds a fresh one each time, which is a property parse and nothing else:
+     * every name in [properties] has already been checked.
+     */
+    class PreparedPokemon internal constructor(
+        val properties: String,
+        val nickname: String?,
+        val heldItem: String?
+    ) {
+        fun toProperties(): PokemonProperties {
+            val parsed = PokemonProperties.parse(properties)
+            nickname?.let { parsed.nickname = Component.literal(it) }
+            heldItem?.let { parsed.heldItem = it }
+            return parsed
+        }
     }
 
     /**
@@ -168,8 +201,8 @@ object ShowdownTeamParser {
         return blocks
     }
 
-    /** Parses a block of lines describing a single Pokémon. */
-    private fun parsePokemon(lines: List<String>): PokemonProperties {
+    /** Reads a block of lines describing a single Pokémon. */
+    private fun preparePokemon(lines: List<String>): PreparedPokemon {
         val builder = StringBuilder()
 
         // First line: "Nickname (Species) (M) @ Item"
@@ -289,16 +322,16 @@ object ShowdownTeamParser {
             builder.append(" moves=${moves.joinToString(",")}")
         }
 
-        val properties = PokemonProperties.parse(builder.toString())
+        val properties = builder.toString()
+        // Parsed once here so that a block Cobblemon cannot read fails now, logged with its
+        // lines, rather than on every spawn that would rebuild it.
+        PokemonProperties.parse(properties)
 
-        if (nickname.isNotBlank() && !nickname.equals(species, ignoreCase = true)) {
-            properties.nickname = Component.literal(nickname)
-        }
-        resolveHeldItem(listOfNotNull(itemPart.takeIf { it.isNotBlank() }) + fallbackItems)?.let {
-            properties.heldItem = it
-        }
-
-        return properties
+        return PreparedPokemon(
+            properties = properties,
+            nickname = nickname.takeIf { it.isNotBlank() && !it.equals(species, ignoreCase = true) },
+            heldItem = resolveHeldItem(listOfNotNull(itemPart.takeIf { it.isNotBlank() }) + fallbackItems)
+        )
     }
 
     /**

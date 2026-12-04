@@ -647,6 +647,16 @@ Ces points ne se devinent pas depuis notre code seul et ont chacun causé un bug
   jamais visible en combat. `TrainerSpawner.applyTeam` remplit donc lui-même le
   `NPCPartyStore` - le reste de `provide()` n'est que le niveau par défaut et la création du
   store.
+- **Une équipe est lue une fois par reload, pas une fois par apparition.**
+  `TrainerSpawner.preparedTeam` garde, par tableau `team`, ce que `ShowdownTeamParser.prepare`
+  en a tiré : la chaîne de propriétés déjà vérifiée, le surnom et l'objet tenu. C'est là que
+  coûtent les registres - chaque capacité, chaque aspect, et un objet sans namespace cherché
+  dans **tout** le registre d'objets - et que partent les avertissements, désormais une fois par
+  reload au lieu d'une fois par bloc et par appel. Ce qui est gardé est du **texte** : chaque
+  appelant reconstruit des `PokemonProperties` neuves avec `toProperties()`, parce qu'une
+  apparition écrit le niveau du dresseur dessus et que `copy()` perdrait le surnom. Le cache est
+  un `ReloadCache` (voir « Conditions de combat »), donc pris paresseusement après le reload,
+  quand les caractéristiques d'espèce que lisent les aspects sont chargées.
 - **Il n'existe pas de classe `cobblemon:humanoid`.** Cobblemon ne livre toujours que
   `ai_test`, `kitchen_sink`, `sacchi` et `standard`.
 - **`resourceIdentifier` pilote le rendu.** Laissé vide, `NPCClasses.reload` le remplace
@@ -834,6 +844,13 @@ Points à ne pas redécouvrir :
   termine son propre batch - ce qui *désactive* le blending au passage. Un `enableBlend()` en
   début de `render()` ne suffit donc pas : c'est chaque blit qui l'active, d'où le helper
   `blit` de l'écran. Sans ça, le cadre effacerait ce qu'il recouvre.
+- **Les textes de l'écran sont mesurés une fois par `init()`, pas une fois par frame.**
+  `EntryText`, `HeaderText` et `GroupText` gardent ce qui était refait à chaque image pour
+  chaque ligne visible : la traduction formatée en chaîne, la mesure, la coupe à la largeur et
+  le découpage des conditions avec `font.split`. `init()` les vide, puisqu'il repasse à chaque
+  redimensionnement et à chaque changement de langue - les deux seules choses qui changent ce
+  qu'un texte mesure. `themed()` lit une `Int2IntOpenHashMap` : une `HashMap<Int, Int>` boxait
+  chaque couleur, plusieurs dizaines de fois par frame.
 - **`ShowdownTeamParser.countPokemon` existe pour cet écran.** Compter l'équipe avec `parse`
   ferait passer chaque espèce, capacité et objet de chaque dresseur par les registres de
   Cobblemon à chaque ouverture.
@@ -966,6 +983,8 @@ Points à ne pas redécouvrir :
   un client pouvait reconstruire des dresseurs au rythme des paquets. Le Battle Phone a de même un
   cooldown d'objet à l'ouverture (le listing est reconstruit à chaque fois), et `teamOf` est mis en
   cache par dresseur et par `TrainerRegistry.generation`.
+  cache par dresseur et par `TrainerRegistry.generation`. Un appel évalue les conditions du
+  dresseur **une** fois : la même liste répond à « caché pour ce joueur » et à « fermé ».
 - **Un `label` seul est valide, et affiché.** Dire où l'on est et venir quand on appelle sont
   deux choses différentes : un champion pointe son arène sans s'en éloigner. D'où l'ordre dans
   `TrainerPlace.describe`, qui lit le `label` **avant** de tester `isEmpty` - inverser les deux
@@ -1182,6 +1201,15 @@ Points à ne pas redécouvrir :
   D'où `ComponentSerialization.STREAM_CODEC` dans le paquet du listing.
 - **Un ID introuvable compte comme non rempli.** Objet, dresseur ou advancement : le compter
   comme rempli ouvrirait le dresseur à tout le monde sur une faute de frappe.
+- **Ce qui se lit dans un pack se lit une fois par reload.** Le Battle Phone évalue les
+  conditions de chaque dresseur listé à chaque ouverture : une condition `party` y passait par
+  le parseur de propriétés et le registre des espèces, un `items` par le registre d'objets, et
+  l'aperçu des récompenses par l'`ItemParser`, à chaque fois, avertissements compris.
+  `ReloadCache` garde ces réponses - nulles comprises, pour qu'une faute ne soit signalée
+  qu'une fois - et les oublie quand `TrainerRegistry.generation` change, ce qui évite au
+  registre de connaître ses lecteurs. Une pile d'aperçu sort **copiée** : un `ItemStack` est
+  mutable et celle-ci est partagée. Ce qui dépend du joueur - son équipe, son inventaire, sa
+  progression - est relu à chaque fois.
 - **Rien n'est jamais consommé.** Un `items` est une clé que le joueur garde, sans quoi une
   revanche demanderait de refarmer l'objet. Ça a été posé comme règle, pas comme défaut.
 - **`party` se répond avec `PokemonProperties.matches`**, pas avec une comparaison d'espèce.
@@ -1387,6 +1415,12 @@ Points à ne pas redécouvrir :
 - **Les transformations d'os sont lues sur une pile à nous**, pas sur celle qu'on dessine :
   la position d'une partie est relative au modèle, pas à la caméra. C'est ce que fait
   `LocatorAccess.update` de Cobblemon, pour la même raison.
+- **Les os sont retrouvés une fois par modèle, puis rejoués.** `TrainerRig.chains` garde, par
+  `PosableModel`, le chemin de la racine à chacun des six os, ou rien pour un modèle qui ne les
+  a pas. Parcourir tout l'arbre à chaque frame coûtait un `pushPose` par os - et `pushPose`
+  **alloue** une `Pose`, donc deux matrices -, manches, veste et locators compris, pour en
+  garder six. Une frame ne fait plus que `setIdentity` et les transformations de six courtes
+  chaînes sur la même pile. Un nom présent deux fois garde le dernier parcouru, comme avant.
 - **Une rotation est rendue en angles d'Euler ZYX**, ce qu'un `ModelPart` sait exprimer et rien
   de plus - `normalize3x3` avant, sans quoi un os qu'une animation a mis à l'échelle ferait
   basculer la pièce d'armure. L'échelle, elle, est perdue : l'armure suit un membre étiré, elle
@@ -1921,6 +1955,13 @@ Points à ne pas redécouvrir :
   `fabric-resource-loader-v0`). Les ramasser ici les enregistrerait deux fois.
 - **Un pack sans contenu pour le type demandé est écarté** (`getNamespaces(packType)` vide),
   pour qu'un pack de données seules n'apparaisse pas dans l'écran des resource packs.
+- **Une archive n'est ouverte qu'une fois par version du fichier.** Chaque `/reload`, chacun
+  des deux types de pack et chaque lecture de texture de dresseur ouvraient tous les jars de
+  `mods/` - deux cents sur un serveur moddé - pour savoir s'ils portent des métadonnées de mod.
+  La réponse est gardée par chemin, taille et date de modification (`remembered`), et celle de
+  « a-t-il du contenu pour ce type » aussi. Un dossier n'est jamais gardé : c'est la forme d'un
+  pack qu'on édite, et ses tests ne sont que quelques lectures de fichiers. `readResource` saute
+  les jars de mod, qui sont déjà sur le classpath où l'appelant a cherché en premier.
 - Le dossier des mods vient de `-Dfabric.modsFolder` sinon de `gameDir/mods`, et le
   `DirectoryValidator` de `allowed_symlinks.txt`, comme vanilla.
 

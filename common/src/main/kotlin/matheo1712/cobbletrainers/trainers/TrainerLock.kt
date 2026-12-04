@@ -97,14 +97,10 @@ object TrainerLock {
         }
 
         requirements.items.forEach { requirement ->
-            val itemId = ResourceLocation.tryParse(requirement.item)
-            val item = itemId?.let { BuiltInRegistries.ITEM.getOptional(it).orElse(null) }
+            val item = requiredItem(requirement.item, trainerId)
             if (item == null) {
                 // Counting it as met would open the trainer to everyone, which is the wrong way
                 // to fail: an item that does not exist is a typo in the pack.
-                CobblemonTrainers.LOGGER.warn(
-                    "Trainer {} requires an unknown item '{}'", trainerId, requirement.item
-                )
                 missing += CobblemonTrainers.lang(
                     "requirement.item",
                     Component.literal(requirement.item),
@@ -126,7 +122,7 @@ object TrainerLock {
 
         requirements.party.forEach { requirement ->
             val needed = requirement.count.coerceAtLeast(1)
-            val query = query(requirement.pokemon, trainerId)
+            val query = queries.getOrPut(requirement.pokemon to trainerId) { query(requirement.pokemon, trainerId) }
             if (query == null) {
                 // Same failure as an unknown item: a typo closes the trainer rather than
                 // opening it, and the player is told what the pack asked for.
@@ -213,6 +209,30 @@ object TrainerLock {
     private fun resolve(raw: String, requiredBy: ResourceLocation): ResourceLocation? =
         if (raw.contains(':')) ResourceLocation.tryParse(raw)
         else ResourceLocation.tryBuild(requiredBy.namespace, raw)
+
+    /**
+     * Party requirements already read, per pack string and per trainer asking.
+     *
+     * The battle phone evaluates every listed trainer's requirements each time it is opened, and
+     * a call or a greeting evaluates them again: reading `staraptor shiny=true` through
+     * Cobblemon's property parser and species registry on each of those, and warning about a
+     * typo on each of them, was the dearest part of a listing. The trainer is part of the key
+     * only so that the warning names the right one.
+     */
+    private val queries = ReloadCache<Pair<String, ResourceLocation>, PartyQuery?>()
+
+    /** Item requirements already resolved, for the same reason as [queries]. */
+    private val items = ReloadCache<Pair<String, ResourceLocation>, Item?>()
+
+    /** The item an `items` requirement names, or null - warned about once per reload. */
+    private fun requiredItem(raw: String, trainerId: ResourceLocation): Item? =
+        items.getOrPut(raw to trainerId) {
+            val item = ResourceLocation.tryParse(raw)?.let { BuiltInRegistries.ITEM.getOptional(it).orElse(null) }
+            if (item == null) {
+                CobblemonTrainers.LOGGER.warn("Trainer {} requires an unknown item '{}'", trainerId, raw)
+            }
+            item
+        }
 
     /**
      * A party requirement as it is asked and as it is shown: the properties a party member has

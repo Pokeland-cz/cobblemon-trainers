@@ -145,14 +145,14 @@ object TrainerSpawner {
     private fun applyTeam(npc: NPCEntity, definition: TrainerDefinition, trainerId: ResourceLocation) {
         if (definition.team.isEmpty()) return
 
-        val pokemonProps = ShowdownTeamParser.parse(definition.team)
-        if (pokemonProps.isEmpty()) {
+        val prepared = preparedTeam(definition)
+        if (prepared.isEmpty()) {
             LOGGER.warn("Trainer {} has no valid Pokémon in its team", trainerId)
             return
         }
 
         val party = NPCPartyStore(npc)
-        for (properties in pokemonProps) {
+        for (properties in prepared.map { it.toProperties() }) {
             // A `Level:` line on the Pokémon wins over the trainer-wide level.
             if (properties.level == null) {
                 properties.level = definition.battle.level
@@ -168,6 +168,23 @@ object TrainerSpawner {
         }
         npc.party = party
     }
+
+    /**
+     * A trainer's team, read and checked once per reload rather than once per spawn.
+     *
+     * Reading it is the dear part - every move, item and aspect against Cobblemon's registries,
+     * an unqualified item against the whole item registry - and a spawner block, a call or the
+     * battle phone asks for the same team again and again. Keyed on the `team` array itself
+     * rather than the trainer ID, so two trainers sharing a team share the entry, and a warning
+     * about a broken line is logged once per reload instead of once per spawn.
+     *
+     * What comes back is text: each caller builds fresh [com.cobblemon.mod.common.api.pokemon.PokemonProperties]
+     * from it, since a spawn writes onto them. See [ShowdownTeamParser.PreparedPokemon].
+     */
+    fun preparedTeam(definition: TrainerDefinition): List<ShowdownTeamParser.PreparedPokemon> =
+        teams.getOrPut(definition.team) { ShowdownTeamParser.prepare(definition.team) }
+
+    private val teams = ReloadCache<List<String>, List<ShowdownTeamParser.PreparedPokemon>>()
 
     /**
      * Applies a skin to the NPC.

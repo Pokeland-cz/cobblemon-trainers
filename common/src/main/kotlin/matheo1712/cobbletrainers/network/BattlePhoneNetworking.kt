@@ -15,6 +15,8 @@ import matheo1712.cobbletrainers.trainers.TrainerPlace
 import matheo1712.cobbletrainers.trainers.TrainerProgress
 import matheo1712.cobbletrainers.trainers.TrainerRewards
 import matheo1712.cobbletrainers.trainers.TrainerSkins
+import matheo1712.cobbletrainers.trainers.TrainerSpawner
+import matheo1712.cobbletrainers.trainers.ReloadCache
 import net.minecraft.ChatFormatting
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
@@ -192,19 +194,14 @@ object BattlePhoneNetworking {
         // Built once per trainer and per reload: a whole team through the parser and `create()`
         // is the dearest thing a client can ask of this screen, and it asks again every time a
         // fiche is opened. The generation is what a `/reload` changes, so nothing goes stale.
-        if (teamCacheGeneration != TrainerRegistry.generation) {
-            teamCache.clear()
-            teamCacheGeneration = TrainerRegistry.generation
-        }
         return teamCache.getOrPut(trainerId) { buildTeam(definition, trainerId) }
     }
 
     /** Server thread only, like every caller of [teamOf]. */
-    private val teamCache = HashMap<ResourceLocation, List<TrainerTeamMember>>()
-    private var teamCacheGeneration = -1
+    private val teamCache = ReloadCache<ResourceLocation, List<TrainerTeamMember>>()
 
     private fun buildTeam(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> =
-        ShowdownTeamParser.parse(definition.team).mapNotNull { properties ->
+        TrainerSpawner.preparedTeam(definition).map { it.toProperties() }.mapNotNull { properties ->
             if (properties.level == null) properties.level = definition.battle.level
             try {
                 val pokemon = ShowdownTeamParser.createPokemon(properties)

@@ -150,9 +150,11 @@ object TrainerCalls {
 
         // Callability is the trainer's `notCallable` switch, checked below once the trainer is
         // known to this player.
-        val definition = TrainerRegistry.get(trainerId)
-            ?.takeIf { it.progress.listed && !TrainerLock.isHiddenFrom(player, trainerId, it) }
-        if (definition == null) {
+        // The requirements are evaluated once and read twice: a hidden locked trainer is one
+        // this player has never been shown, and an open-but-locked one is refused below.
+        val definition = TrainerRegistry.get(trainerId)?.takeIf { it.progress.listed }
+        val missing = definition?.let { TrainerLock.unmet(player, trainerId, it) }.orEmpty()
+        if (definition == null || (missing.isNotEmpty() && definition.requirements()?.hidden == true)) {
             deny(player, CobblemonTrainers.lang("chat.call.unknown"))
             return
         }
@@ -164,7 +166,6 @@ object TrainerCalls {
             return
         }
 
-        val missing = TrainerLock.unmet(player, trainerId, definition)
         if (missing.isNotEmpty()) {
             player.sendSystemMessage(TrainerLock.refusal(definition, missing))
             return

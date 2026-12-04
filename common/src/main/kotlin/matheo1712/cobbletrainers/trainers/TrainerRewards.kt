@@ -84,10 +84,19 @@ object TrainerRewards {
      */
     fun preview(rewards: List<TrainerReward>, registries: HolderLookup.Provider, firstWin: Boolean): List<RewardPreview> =
         rewards.filter { !it.hidden && it.command.isBlank() }.mapNotNull { reward ->
-            toStack(reward, registries, complain = false)?.let {
-                RewardPreview(it, once = reward.firstWinOnly, due = isDue(reward, firstWin))
-            }
+            previewStacks.getOrPut(reward.item to reward.count) { toStack(reward, registries, complain = false) }
+                ?.let { RewardPreview(it.copy(), once = reward.firstWinOnly, due = isDue(reward, firstWin)) }
         }
+
+    /**
+     * Stacks [preview] has already resolved, per item string and count.
+     *
+     * The battle phone previews every listed trainer's rewards each time it is opened, and the
+     * item parser behind [toStack] is not something to run a hundred times per opening for an
+     * answer that only a reload can change. The registries are the server's, which a reload
+     * does not swap either. A copy goes out, since a stack is mutable and this one is shared.
+     */
+    private val previewStacks = ReloadCache<Pair<String, Int>, ItemStack?>()
 
     /**
      * Whether a reward is owed for this victory. The single rule [grant] and [preview] share,

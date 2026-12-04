@@ -30,6 +30,8 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.util.FormattedCharSequence
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
 import org.joml.Quaternionf
 import org.joml.Vector3f
 import org.lwjgl.glfw.GLFW
@@ -57,7 +59,11 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
     Screen(CobblemonTrainers.lang("screen.battle_phone.title")) {
 
     private val phoneColor = data.color.takeIf { it in PHONE_COLORS } ?: "blue"
-    private val themedColors = HashMap<Int, Int>()
+    /** Whether [themed] has anything to do: the textures and constants are drawn for blue. */
+    private val recolors = phoneColor != "blue"
+
+    /** Primitive keys and values: [themed] is asked a few dozen times per frame. */
+    private val themedColors = Int2IntOpenHashMap()
     private val FRAME = phoneTexture("frame", phoneColor)
     private val SLOT = phoneTexture("slot", phoneColor)
     private val SLOT_SELECT = phoneTexture("slot_selected", phoneColor)
@@ -135,6 +141,79 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         top = ((height - FRAME_HEIGHT * uiScale) / 2f).toInt()
 
         if (selected == null) selected = groups.firstOrNull()?.entries?.firstOrNull()
+
+        // init runs again on a resize and on a language change, which are the two things that
+        // change how a text measures or what it says.
+        entryTexts.clear()
+        headerTexts.clear()
+        groupTexts.clear()
+    }
+
+    /**
+     * What this screen writes about one trainer, translated, measured and trimmed.
+     *
+     * Every one of these used to be rebuilt each frame - a translation formatted to a string,
+     * measured, cut to width, and the requirement lines wrapped - for every visible entry of the
+     * roster as well as the selected one. None of it changes while the screen is open: the
+     * entries are what the server sent, and [init] clears these when the font or the language
+     * could have changed.
+     */
+    private class EntryText(
+        val listName: String,
+        val title: String,
+        val status: String,
+        val team: String,
+        /** Null for a trainer who names no place, which draws no plate at all. */
+        val location: String?,
+        val lockedHeading: List<FormattedCharSequence>,
+        val requirements: List<FormattedCharSequence>
+    )
+
+    /** A heading of the roster, measured the same way. See [EntryText]. */
+    private class HeaderText(val score: String, val scoreWidth: Int, val label: String, val labelWidth: Int)
+
+    /** The selector strip of one tab. See [EntryText]. */
+    private class GroupText(val label: String, val progress: Component)
+
+    private val entryTexts = HashMap<String, EntryText>()
+    private val headerTexts = HashMap<Row.Header, HeaderText>()
+    private val groupTexts = HashMap<Group, GroupText>()
+
+    private fun textOf(entry: BattlePhoneEntry): EntryText = entryTexts.getOrPut(entry.id) {
+        val name = Component.translatable(entry.name)
+        val wrapWidth = TEAM_SLOTS_WIDTH - 2 * REQUIREMENT_INSET
+        val statusWidth = (if (entry.defeated && entry.music != null) MUSIC_X else CALL_X) -
+            (UPPER_X + CONTENT_INSET) - MARKER_WIDTH - MARKER_TEXT_GAP - 8
+        EntryText(
+            listName = trim(name, LIST_NAME_WIDTH),
+            title = trim(name, UPPER_WIDTH - 8),
+            status = trim(CobblemonTrainers.lang(statusKey(entry)), statusWidth),
+            team = CobblemonTrainers.lang("screen.battle_phone.team", entry.level, entry.teamSize).string,
+            location = entry.location.takeIf { it.string.isNotEmpty() }?.let {
+                trim(CobblemonTrainers.lang("screen.battle_phone.location", it), LOCATION_TEXT_WIDTH)
+            },
+            lockedHeading = font.split(CobblemonTrainers.lang("screen.battle_phone.locked"), wrapWidth),
+            requirements = entry.requirements.flatMap { requirement ->
+                font.split(CobblemonTrainers.lang("requirement.line", requirement), wrapWidth)
+            }
+        )
+    }
+
+    private fun textOf(header: Row.Header): HeaderText = headerTexts.getOrPut(header) {
+        val score = CobblemonTrainers.lang("screen.battle_phone.progress", header.defeated, header.total).string
+        val scoreWidth = font.width(score)
+        val textX = LIST_X + if (header.primary) 0 else HEADER_INDENT
+        val label = trim(header.label, LIST_X + LIST_WIDTH - scoreWidth - textX - HEADER_SCORE_GAP)
+        HeaderText(score, scoreWidth, label, font.width(label))
+    }
+
+    private fun textOf(group: Group): GroupText = groupTexts.getOrPut(group) {
+        GroupText(
+            label = trim(group.namespace?.let { Component.literal(it) } ?: ALL_LABEL, 2 * SELECTOR_ARROW_GAP - 8),
+            progress = CobblemonTrainers.lang(
+                "screen.battle_phone.progress", group.entries.count { it.defeated }, group.entries.size
+            )
+        )
     }
 
     /**
@@ -250,19 +329,18 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
             renderArrow(guiGraphics, ARROW_LEFT, leftArrowX(), overLeftArrow(mouseX.toDouble(), mouseY.toDouble()))
             renderArrow(guiGraphics, ARROW_RIGHT, rightArrowX(), overRightArrow(mouseX.toDouble(), mouseY.toDouble()))
         }
-        val label = group.namespace?.let { Component.literal(it) } ?: ALL_LABEL
+        val text = textOf(group)
         guiGraphics.drawCenteredString(
             font,
-            trim(label, 2 * SELECTOR_ARROW_GAP - 8),
+            text.label,
             (LIST_X + LIST_WIDTH / 2),
             (SELECTOR_Y + 1),
             themed(COLOR_TEXT)
         )
 
-        val defeated = group.entries.count { it.defeated }
         guiGraphics.drawCenteredString(
             font,
-            CobblemonTrainers.lang("screen.battle_phone.progress", defeated, group.entries.size),
+            text.progress,
             (LIST_X + LIST_WIDTH - PROGRESS_INSET),
             (SELECTOR_Y + 1),
             themed(COLOR_TEXT)
@@ -322,18 +400,13 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         val textY = rowY + HEADER_HEIGHT - HEADER_PADDING_BOTTOM - font.lineHeight
         val color = if (header.primary) themed(COLOR_HEADER) else themed(COLOR_SUBHEADER)
 
-        val score = CobblemonTrainers.lang(
-            "screen.battle_phone.progress",
-            header.defeated,
-            header.total
-        ).string
-        val scoreX = LIST_X + LIST_WIDTH - font.width(score)
-        guiGraphics.drawString(font, score, scoreX, textY, themed(COLOR_TEXT_DIM))
+        val text = textOf(header)
+        val scoreX = LIST_X + LIST_WIDTH - text.scoreWidth
+        guiGraphics.drawString(font, text.score, scoreX, textY, themed(COLOR_TEXT_DIM))
 
-        val label = trim(header.label, scoreX - textX - HEADER_SCORE_GAP)
-        guiGraphics.drawString(font, label, textX, textY, color)
+        guiGraphics.drawString(font, text.label, textX, textY, color)
 
-        val ruleX = textX + font.width(label) + 4
+        val ruleX = textX + text.labelWidth + 4
         val ruleY = textY + font.lineHeight / 2
         if (ruleX < scoreX - HEADER_SCORE_GAP) {
             guiGraphics.fill(ruleX, ruleY, scoreX - HEADER_SCORE_GAP, ruleY + 1, themed(COLOR_HEADER_RULE))
@@ -372,12 +445,10 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
             blit(guiGraphics, SLOT_SELECT, slotX, rowY, SLOT_SIZE, SLOT_SIZE, 0f, selectionOffset, SLOT_TEXTURE_SIZE, SLOT_TEXTURE_SIZE, SLOT_TEXTURE_SIZE, SLOT_TEXTURE_SIZE * 2)
         }
 
-        val nameX = slotX + SLOT_SIZE + 5
-        val nameWidth = columnEnd - nameX - MARKER_WIDTH - 4
         guiGraphics.drawString(
             font,
-            trim(Component.translatable(entry.name), nameWidth),
-            nameX,
+            textOf(entry).listName,
+            slotX + LIST_NAME_OFFSET,
             rowY + (SLOT_SIZE - font.lineHeight) / 2,
             when {
                 entry.locked -> themed(COLOR_TEXT_LOCKED)
@@ -436,9 +507,10 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         // The header spans the screen; the footer reserves space for the call button.
         val centerX = UPPER_X + UPPER_WIDTH / 2
 
+        val text = textOf(entry)
         guiGraphics.drawCenteredString(
             font,
-            trim(Component.translatable(entry.name), UPPER_WIDTH - 8),
+            text.title,
             (UPPER_X + UPPER_WIDTH / 2),
             NAME_Y,
             themed(COLOR_TITLE)
@@ -458,7 +530,7 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
             )
         }
 
-        val status = trim(CobblemonTrainers.lang(statusKey(entry)), (if (entry.defeated && entry.music != null) MUSIC_X else CALL_X) - (UPPER_X + CONTENT_INSET) - MARKER_WIDTH - MARKER_TEXT_GAP - 8)
+        val status = text.status
         val statusX = UPPER_X + CONTENT_INSET
         renderMarker(guiGraphics, entry.defeated, statusX, STATUS_Y - MARKER_LINE_OFFSET)
         guiGraphics.drawString(
@@ -471,7 +543,7 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
 
         guiGraphics.drawCenteredString(
             font,
-            CobblemonTrainers.lang("screen.battle_phone.team", entry.level, entry.teamSize).string,
+            text.team,
             centerX,
             TEAM_LINE_Y,
             themed(COLOR_TEXT_DIM)
@@ -612,7 +684,7 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
      * A trainer who names no place draws nothing here.
      */
     private fun renderLocation(guiGraphics: GuiGraphics, entry: BattlePhoneEntry) {
-        if (entry.location.string.isEmpty()) return
+        val location = textOf(entry).location ?: return
 
         val plateX = TEAM_X + TEAM_SLOT_INSET
         val plateWidth = TEAM_SLOTS_WIDTH
@@ -628,14 +700,10 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         // Centred on what is left of the plate once the accent has taken its edge, so the text
         // does not read as pushed off centre.
         val textLeft = plateX + LOCATION_TEXT_INSET
-        val textWidth = plateWidth - LOCATION_TEXT_INSET - LOCATION_ACCENT_INSET
         guiGraphics.drawCenteredString(
             font,
-            trim(
-                CobblemonTrainers.lang("screen.battle_phone.location", entry.location),
-                textWidth
-            ),
-            textLeft + textWidth / 2,
+            location,
+            textLeft + LOCATION_TEXT_WIDTH / 2,
             LOCATION_Y,
             themed(COLOR_TEXT)
         )
@@ -954,19 +1022,18 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
     private fun renderRequirements(guiGraphics: GuiGraphics, entry: BattlePhoneEntry) {
         val areaWidth = TEAM_SLOTS_WIDTH
         val areaHeight = TEAM_ROWS * TEAM_CELL_HEIGHT
-        val wrapWidth = areaWidth - 2 * REQUIREMENT_INSET
+        val text = textOf(entry)
 
-        val heading = font.split(CobblemonTrainers.lang("screen.battle_phone.locked"), wrapWidth)
-        val lines = entry.requirements.flatMap { requirement ->
-            font.split(CobblemonTrainers.lang("requirement.line", requirement), wrapWidth)
-        }
-
-        val total = heading.size + lines.size
+        val total = text.lockedHeading.size + text.requirements.size
         var lineY = TEAM_TOP + (areaHeight - total * font.lineHeight) / 2
         val centerX = TEAM_X + TEAM_SLOT_INSET + areaWidth / 2
 
-        (heading.map { it to themed(COLOR_TEXT) } + lines.map { it to themed(COLOR_TEXT_DIM) }).forEach { (line, color) ->
-            guiGraphics.drawString(font, line, centerX - font.width(line) / 2, lineY, color)
+        for (line in text.lockedHeading) {
+            guiGraphics.drawString(font, line, centerX - font.width(line) / 2, lineY, themed(COLOR_TEXT))
+            lineY += font.lineHeight
+        }
+        for (line in text.requirements) {
+            guiGraphics.drawString(font, line, centerX - font.width(line) / 2, lineY, themed(COLOR_TEXT_DIM))
             lineY += font.lineHeight
         }
     }
@@ -1213,8 +1280,9 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
 
     /** Keeps the blue screen's brightness and contrast while changing its accent hue. */
     private fun themed(argb: Int): Int {
-        if (phoneColor == "blue") return argb
-        return themedColors.getOrPut(argb) { recolor(argb) }
+        if (!recolors) return argb
+        if (themedColors.containsKey(argb)) return themedColors.get(argb)
+        return recolor(argb).also { themedColors.put(argb, it) }
     }
 
     private fun recolor(argb: Int): Int {
@@ -1316,6 +1384,10 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         const val MARKER_HEIGHT = 14
         const val MARKER_TEXT_GAP = 3
 
+        /** Where a roster name starts in its column, and how much of the column it may take. */
+        const val LIST_NAME_OFFSET = SLOT_SIZE + 5
+        const val LIST_NAME_WIDTH = COLUMN_WIDTH - LIST_NAME_OFFSET - MARKER_WIDTH - 4
+
         /** Lifts the marker so it reads as centred on the status line, which is shorter. */
         const val MARKER_LINE_OFFSET = 2
 
@@ -1395,6 +1467,9 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
          * a good eighteen pixels of nothing at each end of something meant to look centred.
          */
         const val TEAM_SLOTS_WIDTH = TEAM_COLUMNS * TEAM_CELL_WIDTH - 2 * TEAM_SLOT_INSET
+
+        /** What is left of the location plate once its accent has taken the edge. */
+        const val LOCATION_TEXT_WIDTH = TEAM_SLOTS_WIDTH - LOCATION_TEXT_INSET - LOCATION_ACCENT_INSET
 
         /** Up to four reward cells fit in the same band as the trainer and team. */
         const val ITEM_SIZE = 16

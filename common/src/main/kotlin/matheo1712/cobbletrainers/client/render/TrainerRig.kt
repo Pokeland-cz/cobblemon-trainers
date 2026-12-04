@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.entity.LivingEntity
 import org.joml.Matrix4f
 import org.joml.Vector3f
-import java.util.Collections
 import java.util.WeakHashMap
 
 /**
@@ -64,9 +63,16 @@ object TrainerRig {
     private const val BONE_LEG_RIGHT = "leg_right"
     private const val BONE_LEG_LEFT = "leg_left"
 
-    private val BONES = setOf(
+    /** The bones read, in the order of [boneMatrices] and of each model's [chains]. */
+    private val BONES = arrayOf(
         BONE_HEAD, BONE_BODY, BONE_ARM_RIGHT, BONE_ARM_LEFT, BONE_LEG_RIGHT, BONE_LEG_LEFT
     )
+    private val HEAD = BONES.indexOf(BONE_HEAD)
+    private val BODY = BONES.indexOf(BONE_BODY)
+    private val ARM_RIGHT = BONES.indexOf(BONE_ARM_RIGHT)
+    private val ARM_LEFT = BONES.indexOf(BONE_ARM_LEFT)
+    private val LEG_RIGHT = BONES.indexOf(BONE_LEG_RIGHT)
+    private val LEG_LEFT = BONES.indexOf(BONE_LEG_LEFT)
 
     /**
      * The one place the two rigs disagree, in pixels.
@@ -104,20 +110,25 @@ object TrainerRig {
         }
 
     /**
-     * Models already walked and found without the bones. A model's tree is built once from its
-     * geometry, so the answer does not change, and an NPC on a body of its own would otherwise
-     * be walked bone by bone every frame for the same "no". Weak, because the models are
-     * Cobblemon's and are rebuilt on a resource reload.
+     * For each model already walked, the line of bones from the root down to each of [BONES] -
+     * or an empty array for a model found without them.
+     *
+     * A model's tree is built once from its geometry, so the answer does not change. Walking the
+     * whole tree every frame, a `pushPose` per bone, was how the rig used to be read: every
+     * trainer on screen allocated two matrices per bone of its model per frame, sleeves, jacket
+     * and locators included, to keep six of them. With the lines in hand a frame only replays
+     * six short chains of transforms on one matrix. An NPC on a body of its own is answered "no"
+     * for the price of a lookup. Weak, because the models are Cobblemon's and are rebuilt on a
+     * resource reload.
      */
-    private val lacking: MutableSet<PosableModel> = Collections.newSetFromMap(WeakHashMap())
+    private val chains: MutableMap<PosableModel, Array<Array<Bone>>> = WeakHashMap()
 
     /*
      * Scratch space for [pose], reused rather than allocated every frame. Only the render thread
      * ever poses the rig, one trainer at a time, so nothing here is shared.
      */
     private val walk = PoseStack()
-    private val boneMatrices: Map<String, Matrix4f> = BONES.associateWith { Matrix4f() }
-    private val found = HashSet<String>(BONES.size)
+    private val boneMatrices: Array<Matrix4f> = Array(BONES.size) { Matrix4f() }
     private val scratchMatrix = Matrix4f()
     private val scratchVector = Vector3f()
 
@@ -128,7 +139,7 @@ object TrainerRig {
     /** Drops what was baked from the old resource pack. */
     fun clear() {
         rig = null
-        lacking.clear()
+        chains.clear()
     }
 
     /**
@@ -139,20 +150,18 @@ object TrainerRig {
      * hung on guessed coordinates would be worse than none.
      */
     fun pose(model: PosableModel): Boolean {
-        if (model in lacking) return false
-        if (!readBones(model)) {
-            lacking.add(model)
-            return false
-        }
+        val lines = chains.getOrPut(model) { findChains(model) }
+        if (lines.isEmpty()) return false
+        readBones(lines)
 
         val rig = rig()
-        apply(rig.head, boneMatrices.getValue(BONE_HEAD))
+        apply(rig.head, boneMatrices[HEAD])
         rig.hat.copyFrom(rig.head)
-        apply(rig.body, boneMatrices.getValue(BONE_BODY), BODY_OFFSET_Y)
-        apply(rig.rightArm, boneMatrices.getValue(BONE_ARM_RIGHT))
-        apply(rig.leftArm, boneMatrices.getValue(BONE_ARM_LEFT))
-        apply(rig.rightLeg, boneMatrices.getValue(BONE_LEG_RIGHT))
-        apply(rig.leftLeg, boneMatrices.getValue(BONE_LEG_LEFT))
+        apply(rig.body, boneMatrices[BODY], BODY_OFFSET_Y)
+        apply(rig.rightArm, boneMatrices[ARM_RIGHT])
+        apply(rig.leftArm, boneMatrices[ARM_LEFT])
+        apply(rig.rightLeg, boneMatrices[LEG_RIGHT])
+        apply(rig.leftLeg, boneMatrices[LEG_LEFT])
 
         // The rig is never drawn, only read, but the armour model inherits these two through
         // copyPropertiesTo: a stale crouch would bend a chestplate on a trainer standing up.
@@ -162,36 +171,46 @@ object TrainerRig {
     }
 
     /**
-     * Writes every bone of [BONES] into [boneMatrices], as a matrix relative to the model root,
-     * and says whether all of them were there.
+     * Writes every bone of [BONES] into [boneMatrices], as a matrix relative to the model root.
      *
-     * The walk is the same one Cobblemon does when it draws: each bone's own transform, then
-     * its children under it. Names come from the tree rather than from a list of paths, so a
-     * pack that re-parents an arm is followed rather than guessed at. The stack is ours and
-     * left balanced, so it is back at identity for the next trainer.
+     * Each line is replayed on [walk] from identity: the same transforms Cobblemon applies when
+     * it draws, root first, without a `pushPose` - which allocates - anywhere. The shared top of
+     * the tree is replayed once per line rather than once per frame, a handful of transforms
+     * against the whole tree the old walk went through.
      */
-    private fun readBones(model: PosableModel): Boolean {
-        found.clear()
-
-        walk.pushPose()
-        model.rootPart.transform(walk)
-        collect(model.rootPart, walk)
-        walk.popPose()
-
-        return found.size == BONES.size
+    private fun readBones(lines: Array<Array<Bone>>) {
+        for (index in lines.indices) {
+            walk.setIdentity()
+            for (bone in lines[index]) bone.transform(walk)
+            boneMatrices[index].set(walk.last().pose())
+        }
     }
 
-    private fun collect(bone: Bone, stack: PoseStack) {
+    /**
+     * The line from the root to each of [BONES], or an empty array when one is missing.
+     *
+     * The walk is the one Cobblemon draws with: each bone, then its children under it. Names
+     * come from the tree rather than from a list of paths, so a pack that re-parents an arm is
+     * followed rather than guessed at. A name met twice keeps the last one walked, as the walk
+     * that wrote matrices every frame used to.
+     */
+    private fun findChains(model: PosableModel): Array<Array<Bone>> {
+        val found = arrayOfNulls<Array<Bone>>(BONES.size)
+        val path = ArrayList<Bone>()
+        path.add(model.rootPart)
+        collect(model.rootPart, path, found)
+        if (found.any { it == null }) return emptyArray()
+        @Suppress("UNCHECKED_CAST")
+        return found as Array<Array<Bone>>
+    }
+
+    private fun collect(bone: Bone, path: MutableList<Bone>, found: Array<Array<Bone>?>) {
         for ((name, child) in bone.children) {
-            stack.pushPose()
-            child.transform(stack)
-            val matrix = boneMatrices[name]
-            if (matrix != null) {
-                matrix.set(stack.last().pose())
-                found.add(name)
-            }
-            collect(child, stack)
-            stack.popPose()
+            path.add(child)
+            val index = BONES.indexOf(name)
+            if (index >= 0) found[index] = path.toTypedArray()
+            collect(child, path, found)
+            path.removeAt(path.size - 1)
         }
     }
 
