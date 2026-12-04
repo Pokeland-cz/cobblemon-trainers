@@ -111,6 +111,9 @@ object TrainerBattleIntro {
     fun isHeldForAnother(npc: NPCEntity, player: ServerPlayer): Boolean =
         pending.values.any { it.npc === npc && it.player.uuid != player.uuid }
 
+    /** Whether anyone's versus screen is holding a battle against this trainer. */
+    fun isHeld(npc: NPCEntity): Boolean = pending.values.any { it.npc === npc }
+
     fun skip(player: ServerPlayer) {
         pending[player.uuid]?.ticksLeft = 1
     }

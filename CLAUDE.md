@@ -234,6 +234,10 @@ messages, musique et récompenses de combat.
   déclenche `TrainerDefeatedTrigger`, rien de plus - ni récompenses, ni message de fin de
   combat, parce qu'un outil de test doit pouvoir tourner cent fois. Le trigger part même quand
   la victoire était déjà là : c'est ce qui rattrape un advancement ajouté après coup.
+- **`DespawnTrainerCommand`** - `/cobblemontrainers despawn <id|all> [rayon]`, qui retire les
+  dresseurs chargés, sauf ceux tenus par un bloc (ils reviendraient) et ceux en plein combat. C'est
+  la seule façon propre de retirer un dresseur posé par `spawn`. L'ID est lu sur l'aspect, donc un
+  dresseur dont le pack a disparu se retire aussi.
 - **`DebugAiCommand`** - `/cobblemontrainers debugai`, l'interrupteur qui montre en chat ce que
   la couche d'IA a refusé et pourquoi. Voir « L'IA de combat ». `all`
   prend tous les dresseurs chargés, pas seulement les `listed` : c'est un outil de test, pas
@@ -714,6 +718,16 @@ Points à ne pas redécouvrir :
   Un client peut renvoyer autre chose que ce qu'on lui a proposé.
 - **La liste des dresseurs vient du serveur.** Les dresseurs sont des données de datapack : le
   client n'a pas de `TrainerRegistry` peuplé, même en solo il ne faut pas s'y fier.
+- **Un dresseur à jour n'est pas reconstruit.** Le bloc sauvegarde l'empreinte
+  (`TrainerRegistry.fingerprint`, un SHA-256 de la définition reliée, pas du fichier) de ce qui a
+  servi à bâtir son dresseur. Au chargement du chunk, une empreinte égale garde l'entité ; une
+  empreinte différente la remplace. Reconstruire à chaque chargement soignait en douce une équipe
+  `healParty: false`, fermait la boîte ou l'écran de versus d'un joueur qui venait d'arriver, et
+  changeait l'UUID à chaque fois. Un `/reload` est vu par `TrainerRegistry.generation`, comparé
+  chaque seconde : le registre n'a pas à savoir quels blocs sont chargés. Rien n'est remplacé
+  tant qu'un combat, une intro ou une boîte de dialogue tient le dresseur (`isEngaged`), et un
+  dresseur qu'aucun pack ne fournit plus est **gardé** - un fichier cassé ne doit pas vider les
+  arènes. Le bouton **Réapparaître** passe outre tout ça.
 - **Le retour se fait par téléport, la réapparition par spawn.** Un dresseur vivant qui s'est
   éloigné est ramené (il garde son identité et son UUID) ; un dresseur mort ou disparu est
   recréé après le délai. Un dresseur en plein combat (`battleIds` non vide) est laissé

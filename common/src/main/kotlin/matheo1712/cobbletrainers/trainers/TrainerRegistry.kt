@@ -6,6 +6,7 @@ import matheo1712.cobbletrainers.CobblemonTrainers
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
 import java.io.InputStream
+import java.security.MessageDigest
 
 /**
  * In-memory registry of the available trainers and their categories.
@@ -55,6 +56,19 @@ object TrainerRegistry {
     private val GSON: Gson = GsonBuilder().setPrettyPrinting().create()
 
     private val trainers = mutableMapOf<ResourceLocation, TrainerDefinition>()
+
+    /**
+     * A digest of each trainer as it was read, so that something built from a definition can
+     * tell whether the definition has changed since - see [fingerprint].
+     */
+    private val fingerprints = mutableMapOf<ResourceLocation, String>()
+
+    /**
+     * Bumped by every [reload]. Cheap to compare every second, which is how a spawner block
+     * notices a `/reload` without the registry having to know which blocks are loaded.
+     */
+    var generation: Int = 0
+        private set
     private val categories = mutableMapOf<ResourceLocation, TrainerCategory>()
     private val packs = mutableMapOf<String, TrainerPack>()
 
@@ -67,6 +81,7 @@ object TrainerRegistry {
 
     fun reload(manager: ResourceManager) {
         trainers.clear()
+        fingerprints.clear()
         categories.clear()
         packs.clear()
 
@@ -102,6 +117,8 @@ object TrainerRegistry {
             }
 
         listedOrder = sortForDisplay(trainers.filterValues { it.progress.listed }.toList())
+        trainers.forEach { (id, definition) -> fingerprints[id] = digest(GSON.toJson(definition)) }
+        generation++
 
         CobblemonTrainers.LOGGER.info(
             "Loaded {} trainer(s) in {} categor(y/ies): {}",
@@ -132,6 +149,21 @@ object TrainerRegistry {
             CobblemonTrainers.LOGGER.error("Failed to load {}", location, e)
         }
     }
+
+    /**
+     * What this trainer's definition looks like today, as a short digest, or null for a trainer
+     * no pack provides. Two equal fingerprints are the same definition: taken from the bound
+     * object rather than the file, so whitespace and key order in the JSON change nothing.
+     */
+    fun fingerprint(id: ResourceLocation): String? = fingerprints[id]
+
+    private fun digest(text: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .take(FINGERPRINT_BYTES)
+            .joinToString("") { "%02x".format(it) }
+
+    private const val FINGERPRINT_BYTES = 12
 
     /** Same namespace, another path. Returns the location unchanged if the path is illegal. */
     private fun ResourceLocation.withPath(path: String): ResourceLocation =

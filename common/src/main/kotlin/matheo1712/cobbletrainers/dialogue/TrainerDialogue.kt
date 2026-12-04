@@ -144,6 +144,10 @@ object TrainerDialogue {
     fun isTalking(player: ServerPlayer, npc: NPCEntity): Boolean =
         player.activeDialogue?.npc === npc
 
+    /** Whether any player has this trainer's box open. */
+    fun anyoneTalking(npc: NPCEntity): Boolean =
+        npc.server?.playerList?.players?.any { isTalking(it, npc) } == true
+
     /**
      * The greeting, plus the pages the pack's `messages.start` and `messages.decline` get when
      * it wrote them. Either one missing simply takes its button straight to what it leads to -

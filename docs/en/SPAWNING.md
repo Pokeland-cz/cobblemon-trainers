@@ -8,7 +8,7 @@ The mod never spawns a trainer on its own. There are only three ways to see one:
 | Route | Who triggers it | What for |
 | --- | --- | --- |
 | The trainer spawner block | An operator placing the block | A trainer who lives in a fixed spot |
-| `/cobblemontrainers spawn` | An operator | Testing, troubleshooting |
+| `/cobblemontrainers spawn` | An operator | Testing, troubleshooting - [`despawn`](COMMANDS.md#despawn) removes it |
 | The Battle Phone | Any player | A trainer who comes when called |
 
 This page covers calling and reloading the block. For the rest of the format, see
@@ -30,10 +30,18 @@ This page covers calling and reloading the block. For the rest of the format, se
 
 An operator configures the block with a trainer ID. The block keeps that ID and its
 settings: the team, name and outfit come from the current definition whenever it creates the
-trainer. When a chunk or world loads, the existing trainer is replaced after a short loading
-grace period. A block copied by a structure also creates a fresh trainer; if the structure
-contains the old entity, the copy standing on the block is removed. Datapack edits therefore
-take effect the next time the block loads, or immediately with **Respawn**.
+trainer. The block remembers which version of the file its trainer was built from:
+
+| When | Definition unchanged | Definition changed |
+| --- | --- | --- |
+| A chunk or world loads | The trainer is kept, its team's damage included | It is replaced after a short delay |
+| `/reload` | Nothing moves | It is replaced within a second |
+
+A trainer is never replaced during a battle, a versus screen or an open dialogue box: the
+replacement waits for it to end. A trainer removed from every datapack is left standing rather
+than deleted - a broken file does not empty the gyms. A block copied by a structure creates a
+fresh trainer; if the structure contains the old entity, the copy standing on the block is
+removed. The **Respawn** button rebuilds the trainer at once, whatever is going on.
 
 This button uses settings **already saved** on the server. Click **Done** first if you changed
 the ID or settings in the screen. The button does not wait for the usual post-death respawn

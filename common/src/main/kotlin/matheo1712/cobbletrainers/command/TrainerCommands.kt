@@ -36,6 +36,7 @@ object TrainerCommands {
             Commands.literal(ROOT)
                 .requires { it.hasPermission(2) }
                 .then(SpawnTrainerCommand.node())
+                .then(DespawnTrainerCommand.node())
                 .then(ListTrainersCommand.node())
                 .then(DefeatTrainerCommand.node())
                 .then(DebugAiCommand.node())

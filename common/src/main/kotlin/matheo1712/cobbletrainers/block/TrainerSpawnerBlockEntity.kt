@@ -1,7 +1,10 @@
 package matheo1712.cobbletrainers.block
 
+import com.cobblemon.mod.common.battles.BattleRegistry
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import matheo1712.cobbletrainers.CobblemonTrainers
+import matheo1712.cobbletrainers.battle.TrainerBattleIntro
+import matheo1712.cobbletrainers.dialogue.TrainerDialogue
 import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import matheo1712.cobbletrainers.trainers.TrainerSpawner
 import net.minecraft.core.BlockPos
@@ -53,6 +56,16 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         get() = blockState.getValue(TrainerSpawnerBlock.FACING).toYRot()
 
     private var spawnedTrainer: UUID? = null
+
+    /**
+     * [TrainerRegistry.fingerprint] of the definition [spawnedTrainer] was built from. Saved, so
+     * that a chunk coming back can tell a trainer that is still current - kept as it is, damage
+     * and all - from one a datapack change has made stale.
+     */
+    private var spawnedFingerprint: String? = null
+
+    /** The [TrainerRegistry.generation] last compared against, so a `/reload` is noticed once. */
+    private var seenGeneration = -1
 
     /** A saved block or a structure copy always rebuilds from today's datapack definition. */
     private var refreshAfterLoad = false
@@ -106,6 +119,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         }
         sweepOrphans(level)
         spawnedTrainer = null
+        spawnedFingerprint = null
     }
 
     /** Recreate the NPC from the current definition, without touching the block settings. */
@@ -134,9 +148,25 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
                 structureCopyCleanupUntil = level.gameTime + STRUCTURE_COPY_CLEANUP_TICKS
             }
             if (level.gameTime < respawnAt) return
-            // A structure may carry an old entity as well as the block. Give entities time
-            // to load, then discard the old one and build from the current trainer JSON.
-            if (tracked?.battleIds?.isNotEmpty() == true) return
+
+            // The trainer this block built is back, and its definition has not changed since:
+            // kept rather than rebuilt. Rebuilding on every chunk load healed a trainer whose
+            // team is meant to keep its damage, closed the box or versus screen of a player who
+            // had just walked up, and gave the trainer a new UUID each time.
+            if (tracked != null && tracked.isAlive && spawnerAspect() in tracked.aspects && isCurrent(id)) {
+                refreshAfterLoad = false
+                respawnAt = 0L
+                seenAlive = true
+                seenGeneration = TrainerRegistry.generation
+                sweepOrphans(level, tracked.uuid)
+                return
+            }
+
+            // A structure may carry an old entity as well as the block, and a stale trainer is
+            // rebuilt from the current JSON - but never from under someone using it. Only our own
+            // trainer counts: a structure copy names the source block's, whose battles are not
+            // this block's to wait on.
+            if (tracked != null && spawnerAspect() in tracked.aspects && isEngaged(tracked)) return
             refreshAfterLoad = false
             respawnNow()
             return
@@ -147,7 +177,13 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
             // not finished loading its entities.
             seenAlive = true
             respawnAt = 0L
-            if (level.gameTime <= structureCopyCleanupUntil) sweepOrphans(level, tracked.uuid)
+            // The copy-cleanup window covers a structure; the slow sweep after it covers an old
+            // trainer whose chunk came back late, which would otherwise stand beside its
+            // replacement for good.
+            if (level.gameTime <= structureCopyCleanupUntil || level.gameTime % ORPHAN_SWEEP_TICKS == 0L) {
+                sweepOrphans(level, tracked.uuid)
+            }
+            if (refreshIfStale(tracked, id)) return
             keepNear(tracked)
             return
         }
@@ -170,6 +206,44 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
 
         spawn(level, id)
     }
+
+    /**
+     * Rebuilds a trainer whose definition a `/reload` changed, once nobody is using it. A
+     * reload that did not touch this trainer, or removed it from every pack, changes nothing:
+     * the second is more often a broken file than a decision, and taking every spawner's
+     * trainer down for it would be the wrong way to fail.
+     *
+     * @return true when the trainer was rebuilt, and this tick has nothing left to do.
+     */
+    private fun refreshIfStale(tracked: NPCEntity, id: ResourceLocation): Boolean {
+        val generation = TrainerRegistry.generation
+        if (seenGeneration == generation) return false
+        if (isCurrent(id)) {
+            seenGeneration = generation
+            return false
+        }
+        // Left for the next check rather than marked as seen: the battle, box or versus
+        // screen will end, and the rebuild should follow it.
+        if (isEngaged(tracked)) return false
+
+        respawnNow()
+        return true
+    }
+
+    /** Whether [spawnedFingerprint] is still the definition a pack provides - or none does. */
+    private fun isCurrent(id: ResourceLocation): Boolean {
+        val current = TrainerRegistry.fingerprint(id) ?: return true
+        return current == spawnedFingerprint
+    }
+
+    /**
+     * Whether removing this trainer right now would take something from a player: a battle
+     * still open, a versus screen holding one back, or a dialogue box drawing its portrait.
+     */
+    private fun isEngaged(npc: NPCEntity): Boolean =
+        npc.battleIds.any { BattleRegistry.getBattle(it) != null } ||
+            TrainerBattleIntro.isHeld(npc) ||
+            TrainerDialogue.anyoneTalking(npc)
 
     private fun spawn(level: ServerLevel, id: ResourceLocation) {
         val definition = TrainerRegistry.get(id)
@@ -204,6 +278,8 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         }
 
         spawnedTrainer = npc.uuid
+        spawnedFingerprint = TrainerRegistry.fingerprint(id)
+        seenGeneration = TrainerRegistry.generation
         respawnAt = 0L
         seenAlive = true
         setChanged()
@@ -291,6 +367,8 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
             DEFAULT_RESPAWN_DELAY_SECONDS
         }
         spawnedTrainer = if (tag.hasUUID(SPAWNED_KEY)) tag.getUUID(SPAWNED_KEY) else null
+        // Missing on a block saved before fingerprints existed: its trainer is rebuilt once.
+        spawnedFingerprint = tag.getString(FINGERPRINT_KEY).takeIf { it.isNotEmpty() }
         seenAlive = false
         respawnAt = 0L
         refreshAfterLoad = trainerId != null
@@ -311,6 +389,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         tag.putInt(DELAY_KEY, respawnDelaySeconds)
 
         spawnedTrainer?.let { tag.putUUID(SPAWNED_KEY, it) }
+        spawnedFingerprint?.let { tag.putString(FINGERPRINT_KEY, it) }
     }
 
     companion object {
@@ -338,5 +417,9 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         private const val LEASH_KEY = "LeashRadius"
         private const val DELAY_KEY = "RespawnDelay"
         private const val SPAWNED_KEY = "SpawnedTrainer"
+        private const val FINGERPRINT_KEY = "SpawnedDefinition"
+
+        /** How often a settled block looks around for a stray copy of its trainer. */
+        private const val ORPHAN_SWEEP_TICKS = 30 * 20L
     }
 }

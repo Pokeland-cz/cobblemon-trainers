@@ -106,5 +106,6 @@ object SpawnTrainerCommand {
     }
 }
 
-// Small helper to turn a Vec3 into a BlockPos
-private fun Vec3.toBlockPos() = BlockPos(this.x.toInt(), this.y.toInt(), this.z.toInt())
+// Floors rather than truncating: `toInt()` rounds towards zero, which is a block off for every
+// negative coordinate.
+private fun Vec3.toBlockPos() = BlockPos.containing(this)

@@ -8,7 +8,7 @@ Le mod ne fait jamais apparaître un dresseur tout seul. Il n'y a que trois faç
 | Voie | Qui déclenche | Pour quoi |
 | --- | --- | --- |
 | Le bloc de dresseur | Un opérateur qui pose le bloc | Un dresseur qui vit à un endroit fixe |
-| `/cobblemontrainers spawn` | Un opérateur | Tester, dépanner |
+| `/cobblemontrainers spawn` | Un opérateur | Tester, dépanner - [`despawn`](COMMANDS.md#despawn) le retire |
 | Le Battle Phone | N'importe quel joueur | Un dresseur qui vient quand on l'appelle |
 
 Cette page détaille l'appel et le rechargement du bloc. Pour le reste du format, voir
@@ -30,11 +30,19 @@ Cette page détaille l'appel et le rechargement du bloc. Pour le reste du format
 
 Un opérateur configure le bloc avec l'ID d'un dresseur. Le bloc conserve cet ID et ses
 réglages : l'équipe, le nom et la tenue sont relus dans la définition actuelle chaque fois que
-le dresseur est créé. Au chargement d'un chunk ou d'un monde, le dresseur présent est remplacé
-après un court délai de chargement. Une copie du bloc placée depuis une structure crée elle
-aussi un dresseur neuf ; si la structure contient l'ancienne entité, celle qui apparaît sur
-le bloc est écartée. Une définition modifiée dans le datapack prend donc effet au prochain
-chargement du bloc, ou immédiatement avec le bouton **Réapparaître**.
+le dresseur est créé. Le bloc retient de quelle version du fichier son dresseur a été fait :
+
+| Moment | Définition inchangée | Définition modifiée |
+| --- | --- | --- |
+| Chargement d'un chunk ou d'un monde | Le dresseur est gardé, dégâts de son équipe compris | Il est remplacé après un court délai |
+| `/reload` | Rien ne bouge | Il est remplacé dans la seconde |
+
+Un dresseur n'est jamais remplacé pendant un combat, un écran de versus ou une boîte de
+dialogue ouverte : le remplacement attend la fin. Un dresseur retiré de tous les datapacks est
+laissé en place plutôt que supprimé - un fichier cassé ne vide pas les arènes. Une copie du bloc
+placée depuis une structure crée un dresseur neuf ; si la structure contient l'ancienne entité,
+celle qui apparaît sur le bloc est écartée. Le bouton **Réapparaître** reconstruit le dresseur
+tout de suite, quoi qu'il arrive.
 
 Ce bouton utilise les réglages **déjà enregistrés** sur le serveur. Clique d'abord sur
 **Terminé** si tu as changé l'ID ou les réglages dans l'écran. Le bouton ne réclame pas le

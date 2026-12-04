@@ -5,6 +5,7 @@ un verbe.
 
 ```
 /cobblemontrainers spawn <id> [<x> <y> <z>]
+/cobblemontrainers despawn <id|all> [<rayon>]
 /cobblemontrainers list [<joueur>]
 /cobblemontrainers defeat <id|all> [<joueurs>] [reset]
 /cobblemontrainers debugai
@@ -21,6 +22,7 @@ progression sans donner le moindre pouvoir.
 | Verbe | Ce qu'il fait |
 | --- | --- |
 | [`spawn`](#spawn) | Fait apparaître un dresseur |
+| [`despawn`](#despawn) | Retire les dresseurs posés |
 | [`list`](#list) | Lit la progression d'un joueur |
 | [`defeat`](#defeat) | Écrit une victoire sans combat |
 | [`debugai`](#debugai) | Montre en chat ce que le mod corrige chez l'IA |
@@ -28,7 +30,7 @@ progression sans donner le moindre pouvoir.
 
 ## L'ID d'un dresseur
 
-`spawn` et `defeat` prennent le même argument. Il accepte les deux formes :
+`spawn`, `despawn` et `defeat` prennent le même argument. Il accepte les deux formes :
 
 | Écrit | Lu comme |
 | --- | --- |
@@ -61,6 +63,27 @@ Les coordonnées acceptent la syntaxe vanilla, `~` et `^` compris.
   mesas apparaît quand même en plein jour : c'est ce qui permet de tester son équipe sans aller
   chercher son biome.
 - Une position hors du monde est refusée, comme pour `/summon`.
+
+## `despawn`
+
+```
+/cobblemontrainers despawn <id> [<rayon>]
+/cobblemontrainers despawn all [<rayon>]
+```
+
+Retire les dresseurs chargés qui portent cet ID, ou tous ceux du mod avec `all`. Le rayon se
+compte depuis l'appelant ; sans lui, c'est toute la dimension où il se trouve.
+
+| Dresseur | Ce qui lui arrive |
+| --- | --- |
+| Posé par `spawn` | Retiré |
+| Appelé avec le Battle Phone | Retiré, l'appel est oublié |
+| Tenu par un bloc de dresseur | Laissé en place et compté : il reviendrait aussitôt, c'est le bloc qu'il faut casser |
+| En plein combat | Laissé en place et compté |
+
+- **Seules les entités chargées sont vues**, comme avec un sélecteur vanilla.
+- **L'ID n'a pas besoin d'être encore chargé** : un dresseur dont le pack a été retiré se
+  retire quand même.
 
 ## `list`
 

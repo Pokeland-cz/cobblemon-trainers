@@ -4,6 +4,7 @@ Everything the mod does from the chat fits in one command, `/cobblemontrainers`,
 
 ```
 /cobblemontrainers spawn <id> [<x> <y> <z>]
+/cobblemontrainers despawn <id|all> [<radius>]
 /cobblemontrainers list [<player>]
 /cobblemontrainers defeat <id|all> [<players>] [reset]
 /cobblemontrainers debugai
@@ -19,6 +20,7 @@ Battle Phone, which reads the same progress without granting any power at all.
 | Verb | What it does |
 | --- | --- |
 | [`spawn`](#spawn) | Spawns a trainer |
+| [`despawn`](#despawn) | Removes placed trainers |
 | [`list`](#list) | Reads a player's progress |
 | [`defeat`](#defeat) | Records a win without a battle |
 | [`debugai`](#debugai) | Shows in chat what the mod corrects in the AI |
@@ -26,7 +28,7 @@ Battle Phone, which reads the same progress without granting any power at all.
 
 ## A trainer's ID
 
-`spawn` and `defeat` take the same argument. It accepts both forms:
+`spawn`, `despawn` and `defeat` take the same argument. It accepts both forms:
 
 | Written | Read as |
 | --- | --- |
@@ -58,6 +60,27 @@ vanilla syntax, `~` and `^` included.
   badlands still spawns in broad daylight: that is what lets you test their team without going
   to find their biome.
 - A position outside the world is refused, as it is for `/summon`.
+
+## `despawn`
+
+```
+/cobblemontrainers despawn <id> [<radius>]
+/cobblemontrainers despawn all [<radius>]
+```
+
+Removes the loaded trainers carrying that ID, or every trainer of the mod with `all`. The
+radius is measured from the caller; without it, the whole dimension they are in.
+
+| Trainer | What happens to them |
+| --- | --- |
+| Placed by `spawn` | Removed |
+| Called with the Battle Phone | Removed, the call is forgotten |
+| Held by a spawner block | Left standing and counted: they would come straight back, it is the block that has to go |
+| In a battle | Left standing and counted |
+
+- **Only loaded entities are seen**, as with a vanilla selector.
+- **The ID does not need to be loaded any more**: a trainer whose pack was removed is still
+  removed.
 
 ## `list`
 
