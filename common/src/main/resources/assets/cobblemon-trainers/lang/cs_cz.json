@@ -98,6 +98,12 @@
   "cobblemon-trainers.chat.level_cap": "%s bojuje jen s Pokémony do levelu %s.",
   "cobblemon-trainers.chat.level_cap.pokemon": "- %s (level %s)",
   "cobblemon-trainers.chat.level_cap.battle": "Tvůj tým obsahuje Pokémona nad levelem %s.",
+  "cobblemon-trainers.chat.allowed_labels": "%s bojuje jen s Pokémony, kteří mají některý z těchto labelů: %s.",
+  "cobblemon-trainers.chat.allowed_labels.pokemon": "- %s",
+  "cobblemon-trainers.chat.allowed_labels.battle": "Tvůj tým obsahuje Pokémona bez kteréhokoli z těchto labelů: %s.",
+  "cobblemon-trainers.chat.banned_labels": "%s nebojuje s Pokémony, kteří mají tyto labely: %s.",
+  "cobblemon-trainers.chat.banned_labels.pokemon": "- %s (%s)",
+  "cobblemon-trainers.chat.banned_labels.battle": "Tvůj tým obsahuje Pokémona se zakázaným labelem: %s.",
 
   "cobblemon-trainers.chat.locked": "%s s tebou zatím bojovat nebude.",
 

@@ -152,7 +152,8 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
                 partyRefusal(player, battleFormatOf(definition.battle.format))?.let { return listOf(it) }
             }
 
-            return TrainerLevelCap.refusal(player, definition)
+            return TrainerLevelCap.refusal(player, definition) +
+                TrainerLabelRules.refusal(player, definition)
         }
 
         /**
@@ -225,10 +226,12 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
                 }
             }
 
-            // `vantrainers.healPlayer: before`. Not for a party over the level cap: that battle
-            // is about to be refused, and a refusal must not leave a free heal behind.
+            // `vantrainers.healPlayer: before`. Not for a party over the level cap or that the
+            // label rules turn down: that battle is about to be refused, and a refusal must not leave a
+            // free heal behind.
             if (definition != null && definition.vantrainers.heal().before && !player.isInBattle() &&
-                TrainerLevelCap.overLimit(player, definition).isEmpty()
+                TrainerLevelCap.overLimit(player, definition).isEmpty() &&
+                TrainerLabelRules.disallowed(player, definition).isEmpty()
             ) {
                 player.party().heal()
             }

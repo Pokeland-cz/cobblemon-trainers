@@ -48,6 +48,7 @@ without any changes:
 
 ```json
 "vantrainers": { "maxLevel": 60, "message": "...", "healPlayer": "after" }
+"vantrainers": { "allowedLabels": ["gen1"], "bannedLabels": ["legendary", "mythical"], "healPlayer": "before" }
 ```
 
 | Field | Default | Meaning |
@@ -55,14 +56,25 @@ without any changes:
 | `maxLevel` | none | The trainer refuses a player with any party Pokémon above this level (a whole number, at least 1) |
 | `message` | built-in text | Custom first line of the refusal. A translation key or plain text; `%s` is replaced by the level cap |
 | `healPlayer` | `none` | Heals the player's party `before` the battle, `after` it, `both`, or `none` |
+| `allowedLabels` | none | Only Pokémon with at least one of these Cobblemon labels may take part, e.g. `["gen1"]`. New in the fork |
+| `bannedLabels` | none | Pokémon with any of these labels may not take part, even if `allowedLabels` lets them in. New in the fork |
+| `labelMessage` | built-in text | Custom first line of the label refusal; `%1$s` is replaced by the allowed labels, `%2$s` by the banned ones |
 
 How it behaves:
 
 - **Level cap:** instead of the greeting, the dialogue shows the refusal and lists the Pokémon over the
   cap. If such a battle starts some other way, it is cancelled with *"Your party has a Pokémon above
   level X."*
+- **Allowed labels:** works like the level cap, but checks the Pokémon's labels
+  (`CobblemonPokemonLabels`: `gen1` to `gen9`, `legendary`, `mythical`, `ultra_beast`, `paradox`, `baby`, `fossil`, ...). A Pokémon
+  passes `allowedLabels` if it has **at least one** of the listed labels, so `["gen1", "gen2"]` allows
+  Kanto and Johto. A Pokémon with **any** label from `bannedLabels` is refused, and the ban wins: with
+  `allowedLabels: ["gen1"]` and `bannedLabels: ["legendary", "mythical"]`, Mewtwo and Mew are refused.
+  Each of the two fields also works on its own.
+  Labels come from the Pokémon's form, so a regional form is judged by its own labels: an Alolan Raichu
+  is not `gen1`. The two rules can be combined, and the dialogue then lists both.
 - **`before`:** the party is healed when the battle starts, so the trainer doesn't refuse a party with
-  fainted Pokémon. A party over the level cap isn't healed.
+  fainted Pokémon. A party over the level cap or outside the allowed labels isn't healed.
 - **`after`:** the party is healed when the battle ends, whether it was won, lost or stopped.
 
 The skins `vantrainers:textures/trainers/<name>.png` of the eight Kanto gym leaders (Brock to Giovanni)
@@ -71,8 +83,10 @@ are included in the jar.
 ### Other changes
 
 - The version is `1.1.3+pokeland.1`, so the jar can be told apart from the official release.
-- New translation keys `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon` and
-  `chat.level_cap.battle` (prefix `cobblemon-trainers.`) in `en_us` and `fr_fr`, plus a new `cs_cz` file
+- New translation keys `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
+  `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
+  `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon` and
+  `chat.banned_labels.battle` (prefix `cobblemon-trainers.`) in `en_us` and `fr_fr`, plus a new `cs_cz` file
   with a complete Czech translation of the mod (informal address).
 
 ## Building
@@ -138,6 +152,7 @@ načtou beze změn:
 
 ```json
 "vantrainers": { "maxLevel": 60, "message": "...", "healPlayer": "after" }
+"vantrainers": { "allowedLabels": ["gen1"], "bannedLabels": ["legendary", "mythical"], "healPlayer": "before" }
 ```
 
 | Pole | Výchozí | Význam |
@@ -145,13 +160,23 @@ načtou beze změn:
 | `maxLevel` | žádný | Trenér odmítne hráče, který má v týmu Pokémona nad tímto levelem (celé číslo, aspoň 1) |
 | `message` | vestavěný text | Vlastní první řádek odmítnutí. Překladový klíč nebo prostý text; `%s` se nahradí limitem levelu |
 | `healPlayer` | `none` | Vyléčí hráčův tým před bitvou (`before`), po ní (`after`), obojí (`both`), nebo nic (`none`) |
+| `allowedLabels` | žádné | Bojovat smí jen Pokémoni, kteří mají aspoň jeden z těchto labelů Cobblemonu, např. `["gen1"]`. Novinka forku |
+| `bannedLabels` | žádné | Pokémoni s kterýmkoli z těchto labelů bojovat nesmí, i když je `allowedLabels` pouští. Novinka forku |
+| `labelMessage` | vestavěný text | Vlastní první řádek odmítnutí kvůli labelům; `%1$s` se nahradí povolenými labely, `%2$s` zakázanými |
 
 Jak se to chová:
 
 - **Limit levelu:** dialog místo pozdravu ukáže odmítnutí a vypíše Pokémony nad limitem. Pokud by taková
   bitva začala jinou cestou, zruší se s hláškou *„Tvůj tým obsahuje Pokémona nad levelem X."*
+- **Povolené labely:** funguje jako limit levelu, ale kontroluje labely Pokémona
+  (`CobblemonPokemonLabels`: `gen1` až `gen9`, `legendary`, `mythical`, `ultra_beast`, `paradox`, `baby`, `fossil`, ...).
+  Pokémon projde přes `allowedLabels`, pokud má **aspoň jeden** z uvedených labelů, takže
+  `["gen1", "gen2"]` povolí Kanto i Johto. Pokémon s **kterýmkoli** labelem z `bannedLabels` je odmítnut
+  a zákaz má přednost: s `allowedLabels: ["gen1"]` a `bannedLabels: ["legendary", "mythical"]` neprojde
+  Mewtwo ani Mew. Každé z obou polí funguje i samostatně. Labely se berou z formy Pokémona, takže regionální forma se posuzuje podle svých labelů:
+  alolský Raichu není `gen1`. Obě pravidla jde kombinovat a dialog pak vypíše obojí.
 - **`before`:** tým se vyléčí na začátku bitvy, takže trenér neodmítne hráče s omdlelými Pokémony. Tým
-  nad limitem levelu se nevyléčí.
+  nad limitem levelu nebo s nepovoleným Pokémonem se nevyléčí.
 - **`after`:** tým se vyléčí po skončení bitvy, ať hráč vyhrál, prohrál, nebo byla bitva zastavena.
 
 Skiny `vantrainers:textures/trainers/<jméno>.png` osmi vedoucích gymů z Kanta (Brock až Giovanni) jsou
@@ -160,8 +185,10 @@ přibalené v jaru.
 ### Další změny
 
 - Verze je `1.1.3+pokeland.1`, aby šel jar rozeznat od oficiálního vydání.
-- Nové překladové klíče `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`
-  a `chat.level_cap.battle` (s prefixem `cobblemon-trainers.`) v `en_us` a `fr_fr` a nový soubor `cs_cz`
+- Nové překladové klíče `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
+  `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
+  `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon`
+  a `chat.banned_labels.battle` (s prefixem `cobblemon-trainers.`) v `en_us` a `fr_fr` a nový soubor `cs_cz`
   s kompletním českým překladem módu (v tykání).
 
 ## Sestavení

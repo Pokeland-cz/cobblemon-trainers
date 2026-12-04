@@ -39,6 +39,7 @@ object TrainerBattleEventHandler {
         // going through the dialogue box - or with a party changed since.
         CobblemonEvents.BATTLE_STARTED_PRE.subscribe { event ->
             TrainerLevelCap.onBattleStartPre(event)
+            TrainerLabelRules.onBattleStartPre(event)
         }
 
         CobblemonEvents.BATTLE_STARTED_POST.subscribe { event ->

@@ -1816,6 +1816,9 @@ Points à ne pas redécouvrir :
 - **Le bloc `vantrainers` (fork Pokeland) reprend l'add-on VanTrainers**, sous son nom pour que
   les datapacks écrits pour lui chargent tels quels : `TrainerPlayerRules` (modèle),
   `TrainerLevelCap` (plafond, demandé en dernier dans `refusal` puis sur `BATTLE_STARTED_PRE`),
+  `TrainerLabelRules` (`allowedLabels` et `bannedLabels`, ajout du fork : mêmes deux endroits, un
+  Pokémon passe s'il porte au moins un label autorisé de sa `form` et aucun interdit, l'interdit
+  l'emportant),
   soin `before` dans `startBattle` - qui lève aussi `partyRefusal` - et soin `after` dans les
   `onEndHandlers`. Les textures `vantrainers:textures/trainers/*.png` sont livrées dans le jar.
 - **Un joueur déjà en combat ne reçoit pas de boîte** : `interact` va droit à `startBattle`, dont

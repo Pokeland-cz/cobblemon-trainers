@@ -98,6 +98,12 @@
   "cobblemon-trainers.chat.level_cap": "%s ne combat que des Pokémon jusqu'au niveau %s.",
   "cobblemon-trainers.chat.level_cap.pokemon": "- %s (niveau %s)",
   "cobblemon-trainers.chat.level_cap.battle": "Ton équipe contient un Pokémon au-dessus du niveau %s.",
+  "cobblemon-trainers.chat.allowed_labels": "%s ne combat que des Pokémon portant l'un de ces labels : %s.",
+  "cobblemon-trainers.chat.allowed_labels.pokemon": "- %s",
+  "cobblemon-trainers.chat.allowed_labels.battle": "Ton équipe contient un Pokémon sans aucun de ces labels : %s.",
+  "cobblemon-trainers.chat.banned_labels": "%s ne combat pas les Pokémon portant ces labels : %s.",
+  "cobblemon-trainers.chat.banned_labels.pokemon": "- %s (%s)",
+  "cobblemon-trainers.chat.banned_labels.battle": "Ton équipe contient un Pokémon portant un label interdit : %s.",
 
   "cobblemon-trainers.chat.locked": "%s ne veut pas encore te combattre.",
 

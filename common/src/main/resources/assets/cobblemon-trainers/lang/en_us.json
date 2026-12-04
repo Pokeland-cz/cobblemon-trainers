@@ -98,6 +98,12 @@
   "cobblemon-trainers.chat.level_cap": "%s only battles Pokémon up to level %s.",
   "cobblemon-trainers.chat.level_cap.pokemon": "- %s (level %s)",
   "cobblemon-trainers.chat.level_cap.battle": "Your party has a Pokémon above level %s.",
+  "cobblemon-trainers.chat.allowed_labels": "%s only battles Pokémon with one of these labels: %s.",
+  "cobblemon-trainers.chat.allowed_labels.pokemon": "- %s",
+  "cobblemon-trainers.chat.allowed_labels.battle": "Your party has a Pokémon without any of these labels: %s.",
+  "cobblemon-trainers.chat.banned_labels": "%s doesn't battle Pokémon with these labels: %s.",
+  "cobblemon-trainers.chat.banned_labels.pokemon": "- %s (%s)",
+  "cobblemon-trainers.chat.banned_labels.battle": "Your party has a Pokémon with a banned label: %s.",
 
   "cobblemon-trainers.chat.locked": "%s will not battle you yet.",
 
