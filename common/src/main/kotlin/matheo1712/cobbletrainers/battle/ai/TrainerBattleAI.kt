@@ -2,6 +2,7 @@ package matheo1712.cobbletrainers.battle.ai
 
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle
 import com.cobblemon.mod.common.api.battles.model.ai.BattleAI
+import com.cobblemon.mod.common.api.moves.MoveTemplate
 import com.cobblemon.mod.common.api.moves.Moves
 import com.cobblemon.mod.common.api.moves.categories.DamageCategories
 import com.cobblemon.mod.common.battles.ActiveBattlePokemon
@@ -11,6 +12,7 @@ import com.cobblemon.mod.common.battles.MoveActionResponse
 import com.cobblemon.mod.common.battles.ShowdownActionResponse
 import com.cobblemon.mod.common.battles.ShowdownMoveset
 import com.cobblemon.mod.common.battles.SwitchActionResponse
+import com.cobblemon.mod.common.battles.Targetable
 import com.cobblemon.mod.common.battles.ai.strongBattleAI.AIUtility
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon
 import com.cobblemon.mod.common.net.messages.client.battle.BattleHealthChangePacket
@@ -80,16 +82,24 @@ class TrainerBattleAI(
     private val gimmickPlayedFor = mutableMapOf<String, DecisionKey>()
 
     /**
-     * The request the gimmicks were last weighed for, and what came out of it - a gimmick id, or
-     * null for "not this turn".
+     * What the gimmicks came to for each request of the current turn - the gimmick and the move
+     * it was attached to, or null for "not this turn".
      *
      * Cobblemon asks twice a turn, and the second pass must not be judged afresh: by then
      * [remember] has filled [struck] from the first one, so an unbroken Disguise would read as
      * broken and a Terastallization kept in hand on the first pass would go out on the second.
      * The same reason [decide] answers a repeat from memory.
+     *
+     * One entry per request rather than a single last request: a double battle asks for both
+     * actives on each pass, so remembering only the last one made the second pass judge the
+     * first slot again - and drop the gimmick it had been given, the side's one use already
+     * written down in [gimmickPlayedFor]. The move is kept with it because below difficulty 3
+     * the second pass asks Cobblemon again, and it may pick another move: a Z-Move attached to
+     * a move it was never weighed for is a choice Showdown throws back.
      */
-    private var gimmickRequest: DecisionKey? = null
-    private var gimmickChosen: String? = null
+    private val gimmickDecisions = mutableMapOf<DecisionKey, GimmickChoice?>()
+
+    private data class GimmickChoice(val gimmick: String, val move: String)
 
     /**
      * Whether the opening move has already been spent. One flag for the whole actor, so that in
@@ -152,6 +162,7 @@ class TrainerBattleAI(
         forceSwitch: Boolean
     ): ShowdownActionResponse {
         val request = DecisionKey(battle.battleId, battle.turn, activePokemon.battlePokemon?.uuid, forceSwitch)
+        forgetOlderTurns(request)
         val freshActive = markActivePokemon(battle.battleId, battle.turn, activePokemon)
         val opponents = opponentsOf(activePokemon)
         LOGGER.debug(
@@ -176,7 +187,8 @@ class TrainerBattleAI(
                         moveset,
                         request,
                         forceSwitch,
-                        opponents
+                        opponents,
+                        struck
                     ),
                     activePokemon
                 )
@@ -192,6 +204,10 @@ class TrainerBattleAI(
             }
         }
 
+        // Taken before deciding: [decide] notes the move it settles on as having struck its
+        // targets, and the gimmick is weighed on top of that same move. Read afterwards, an
+        // unbroken Disguise would already look broken, and a Z-Move spent into it.
+        val struckBefore = struck.toSet()
         val decision = decide(activePokemon, battle, aiSide, moveset, forceSwitch, request, freshActive)
         val safeDecision = when {
             forceSwitch && decision !is SwitchActionResponse -> {
@@ -236,10 +252,21 @@ class TrainerBattleAI(
                 moveset,
                 request,
                 forceSwitch,
-                opponents
+                opponents,
+                struckBefore
             ),
             activePokemon
         )
+    }
+
+    /**
+     * Drops what was remembered for earlier turns. Both maps are only ever asked about the
+     * request being answered, so anything older is dead weight for the rest of the battle.
+     */
+    private fun forgetOlderTurns(request: DecisionKey) {
+        val stale = { key: DecisionKey -> key.battle != request.battle || key.turn < request.turn }
+        responses.keys.removeIf(stale)
+        gimmickDecisions.keys.removeIf(stale)
     }
 
     /**
@@ -367,7 +394,8 @@ class TrainerBattleAI(
         moveset: ShowdownMoveset?,
         request: DecisionKey,
         forceSwitch: Boolean,
-        opponents: List<BattlePokemon>
+        opponents: List<BattlePokemon>,
+        struckBefore: Set<UUID>
     ): ShowdownActionResponse {
         if (
             declaredGimmicks.isEmpty() ||
@@ -380,27 +408,40 @@ class TrainerBattleAI(
             return response
         }
 
-        // The same question asked twice gets the same answer, gimmick included. See [gimmickRequest].
-        if (request == gimmickRequest) {
-            return gimmickChosen?.let { response.copy(gimmickID = it) } ?: response
+        // The same question asked twice gets the same answer, gimmick included - as long as it
+        // is asked about the same move. See [gimmickDecisions].
+        if (request in gimmickDecisions) {
+            val memo = gimmickDecisions[request] ?: return response
+            if (memo.move == response.moveName) return response.copy(gimmickID = memo.gimmick)
         }
 
-        gimmickRequest = request
-        gimmickChosen = null
+        gimmickDecisions[request] = null
 
         for (gimmick in declaredGimmicks) {
             // A side gets one of each, so the other active Pokémon of a double battle, asked on
             // the same turn, is turned down. Across turns there is nothing to refuse: a gimmick
-            // that went through stops being offered, and one that somehow did not is worth
-            // another try rather than lost for the whole battle.
+            // that went through stops being offered, and one that did not - a sleeping or
+            // flinching user never gets to spend it - is worth another try rather than lost for
+            // the whole battle.
             val played = gimmickPlayedFor[gimmick]
-            if (played != null) continue
+            if (played != null && played != request &&
+                played.battle == request.battle && played.turn == request.turn
+            ) continue
 
             if (!TrainerGimmicks.offered(moveset, gimmick)) continue
-            val reason = reasonFor(gimmick, response, active, moveset) ?: continue
+            val reason = reasonFor(gimmick, response, active, moveset, struckBefore) ?: continue
+
+            // A gimmick can change what the move needs: a Max Move or a damaging Z-Move takes a
+            // single target, where Earthquake in doubles names none. Showdown would throw that
+            // back, so the gimmick is kept in hand instead.
+            val withGimmick = response.copy(gimmickID = gimmick)
+            if (!withGimmick.isValid(active, moveset, false)) {
+                LOGGER.debug("Trainer AI: keeping {} in hand, {} would be refused with it", gimmick, response)
+                continue
+            }
 
             gimmickPlayedFor[gimmick] = request
-            gimmickChosen = gimmick
+            gimmickDecisions[request] = GimmickChoice(gimmick, response.moveName)
 
             val detail = "$gimmick, playing ${response.moveName} - $reason"
             LOGGER.debug("Trainer AI: {}", detail)
@@ -409,7 +450,7 @@ class TrainerBattleAI(
                 TrainerAiDebug.report(battle, "$name: $detail")
             }
 
-            return response.copy(gimmickID = gimmick)
+            return withGimmick
         }
 
         return response
@@ -425,7 +466,8 @@ class TrainerBattleAI(
         gimmick: String,
         response: MoveActionResponse,
         active: ActiveBattlePokemon,
-        moveset: ShowdownMoveset
+        moveset: ShowdownMoveset,
+        struck: Set<UUID>
     ): String? = try {
         when (gimmick) {
             TrainerGimmicks.MEGA -> "no reason to wait"
@@ -532,7 +574,13 @@ class TrainerBattleAI(
     ): ShowdownActionResponse {
         if (!forceSwitch && !openingPlayed) {
             openingPlayed = true
-            leadHazard(situation)?.let { return it }
+            leadHazard(situation)?.let { hazard ->
+                // A switch Cobblemon chose has already promised its replacement; the hazard
+                // replaces it, so the promise is given back for the other slot to use.
+                (choice as? SwitchActionResponse)?.let { release(it.newPokemonId, situation.active) }
+                remember(hazard, situation)
+                return hazard
+            }
         }
 
         val result = when (choice) {
@@ -551,7 +599,12 @@ class TrainerBattleAI(
             ?.let { id -> s.moves.firstOrNull { it.move.id == id } }
 
         lastWasProtect = played?.protect == true
-        if (played?.damaging == true) s.opponents.forEach { struck.add(it.uuid) }
+        if (played?.damaging == true) {
+            // Only the Pokémon aimed at: in a double battle, hitting the left foe breaks nothing
+            // on the right one. No target means singles or a spread move, which reach them all.
+            val target = opponentAt((response as MoveActionResponse).targetPnx, s)
+            if (target != null) struck.add(target.uuid) else s.opponents.forEach { struck.add(it.uuid) }
+        }
 
         // Screens are noted wherever they came from, ours and Cobblemon's alike: what matters to
         // the next turn is that one went up, not who decided it.
@@ -676,8 +729,11 @@ class TrainerBattleAI(
      * eight turns later is a far smaller mistake than one laid every turn.
      */
     private fun standingScreens(s: Situation): Set<String> {
+        // Eight turns only with the clay: the rule that puts screens up needs one, but the one that
+        // refuses a redundant screen does not, and a plain screen is gone after five.
+        val turns = if (BattleScreens.holdsLightClay(s.selfBattle)) SCREEN_TURNS else PLAIN_SCREEN_TURNS
         val remembered = screensPlayed
-            .filterValues { s.battle.turn - it < SCREEN_TURNS }
+            .filterValues { s.battle.turn - it < turns }
             .keys
         return BattleScreens.standing(s.active) + remembered
     }
@@ -692,8 +748,24 @@ class TrainerBattleAI(
                 ?.takeIf { it.move.id !in ENTRY_ONLY_MOVES }
                 ?.let { return use(it.move, s, "${chosen.move.id} only works on the first turn after entering") }
         }
-        if (s.freshActive && entryMove != null && chosen.move.id !in ENTRY_ONLY_MOVES) {
+        // Forced only when it does something and nothing better is in hand: Fake Out into a
+        // Ghost type, or in place of a knockout, throws the one free turn away.
+        if (s.freshActive && entryMove != null && chosen.move.id !in ENTRY_ONLY_MOVES &&
+            !entryMove.useless && !chosen.kills
+        ) {
             return use(entryMove.move, s, "using ${entryMove.move.id} on the first turn after entering")
+        }
+        // Cobblemon chose it itself, on the turn it works: the rules below would read it as a
+        // weak attack with no stated purpose and trade it away.
+        if (s.freshActive && chosen.move.id in ENTRY_ONLY_MOVES && !chosen.useless) return choice
+
+        // In a double battle the move is judged against every foe, so one that cannot touch the
+        // foe it was aimed at passes as long as the other is fine. Aimed again, at whoever it hurts.
+        if (chosen.damaging && !chosen.useless && s.opponents.size > 1) {
+            val target = opponentAt(choice.targetPnx, s)
+            if (target != null && multiplierAgainst(chosen.move, s, target) == 0.0) {
+                return use(chosen.move, s, "'${choice.moveName}' does nothing to that target")
+            }
         }
 
         redundantScreen(chosen, s)?.let { return it }
@@ -1002,8 +1074,50 @@ class TrainerBattleAI(
 
         val targets = move.getTargets(s.active)
         if (targets.isNullOrEmpty()) return MoveActionResponse(move.id)
-        val target = targets.filterNot { it.isAllied(s.active) }.randomOrNull() ?: targets.random()
+        val foes = targets.filterNot { it.isAllied(s.active) }
+        val target = bestTarget(move, s, foes) ?: foes.randomOrNull() ?: targets.random()
         return MoveActionResponse(move.id, target.getPNX())
+    }
+
+    /**
+     * The foe an attack does the most to - a knockout first, then raw damage. Null for a status
+     * move, or when no foe can be read, which leaves Cobblemon's random pick.
+     *
+     * A random foe was fine for a move judged on its best target and then aimed anywhere, but it
+     * is exactly how a replacement chosen against one foe landed on the one it cannot touch.
+     */
+    private fun bestTarget(move: InBattleMove, s: Situation, foes: List<Targetable>): Targetable? {
+        if (foes.size < 2) return null
+        val template = Moves.getByName(move.id) ?: return null
+        if (template.damageCategory == DamageCategories.STATUS) return null
+
+        return foes.filterIsInstance<ActiveBattlePokemon>()
+            .mapNotNull { foe -> foe.battlePokemon?.let { foe to it } }
+            .maxWithOrNull(compareBy({ (_, mon) ->
+                estimateAgainst(template, s, mon) >= mon.health
+            }, { (_, mon) -> estimateAgainst(template, s, mon) }))
+            ?.first
+    }
+
+    private fun estimateAgainst(template: MoveTemplate, s: Situation, target: BattlePokemon): Double {
+        val type = template.getEffectiveElementalType(s.self)
+        val multiplier = BattleTypeChart.multiplier(type, target.effectedPokemon, level == CorrectionLevel.FULL)
+        return BattleDamage.estimate(template, s.selfBattle, target, multiplier)
+    }
+
+    /** The type multiplier of [move] against one foe, abilities read at full correction only. */
+    private fun multiplierAgainst(move: InBattleMove, s: Situation, target: BattlePokemon): Double {
+        val template = Moves.getByName(move.id) ?: return 1.0
+        val type = template.getEffectiveElementalType(s.self)
+        return BattleTypeChart.multiplier(type, target.effectedPokemon, level == CorrectionLevel.FULL)
+    }
+
+    /** The foe sitting at [pnx], or null for no target or one that is not a foe. */
+    private fun opponentAt(pnx: String?, s: Situation): BattlePokemon? {
+        if (pnx == null) return null
+        return s.active.getAllActivePokemon()
+            .firstOrNull { it.getPNX() == pnx && !s.active.isAllied(it) }
+            ?.battlePokemon
     }
 
     /** Log line plus, for whoever asked, a chat line. See [TrainerAiDebug]. */
@@ -1129,6 +1243,7 @@ class TrainerBattleAI(
          * of halved damage, where believing it down costs the trainer its whole battle.
          */
         private const val SCREEN_TURNS = 8
+        private const val PLAIN_SCREEN_TURNS = 5
 
         /**
          * Entry hazards, best first. Stealth Rock hits everything that comes in and ignores

@@ -84,6 +84,17 @@ is what says which type the move is, see just above.
 This rule also catches the random roll: a move picked at random that happens to be immune is
 turned down like any other.
 
+In a double battle the move is also judged against **the target it is aimed at**: an Earthquake
+aimed at a Flying type is redirected to the other opponent. A move the trainer plays in place of
+another aims at the opponent it hits best - a knockout first, then damage - rather than at a
+random target.
+
+### Fake Out and First Impression on the right turn
+
+A Pokémon that has just come in and knows Fake Out or First Impression plays it on the first
+turn, unless it does nothing to the target (Fake Out on a Ghost type) or a knockout is in hand.
+The rest of the time it is replaced by an attack: it fails after the first turn.
+
 ### No re-laying a screen that is up
 
 Reflect, Light Screen and Aurora Veil are no longer replayed while the screen holds: Cobblemon
@@ -99,7 +110,7 @@ Three cases are turned down:
 | Aurora Veil is standing | It is already Reflect and Light Screen |
 | Aurora Veil with no snow or hail | The move fails |
 
-A screen that has been set counts as standing for eight turns, the length a Light Clay gives it.
+A screen that has been set counts as standing for five turns, or eight with a Light Clay.
 
 ### A switch has to be worth something
 
@@ -232,8 +243,8 @@ The priority credited to the opponent is that of their **most dangerous** move a
 target, not the highest-priority one in their arsenal. Otherwise a player carrying a plain Quick
 Attack would be enough to convince the trainer they never move first.
 
-Trick Room and Tailwind are not taken into account: the order can therefore be misjudged under
-Trick Room.
+Paralysis, which halves Speed, is taken into account. Trick Room and Tailwind are not: the order
+can therefore be misjudged under Trick Room.
 
 ### A last turn goes to what still resolves
 

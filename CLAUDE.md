@@ -1627,11 +1627,14 @@ coup est tout ce qu'il y a à faire - `toShowdownString` écrit l'index du coup 
 `moveset.moves` puis le gimmick, donc le coup reste le coup de base et c'est Showdown qui le
 transforme.
 
-**Le téracristal ne demande aucun mod tiers**, contrairement aux trois autres : `TeraTypes`,
-`TerastallizeInstruction`, `TerastallizationEvent` et l'Orbe Tera sont dans Cobblemon. C'est la
-seule différence de nature entre eux, et elle rend celui-là testable en `runClient` nu.
+**Le téracristal est le seul que Cobblemon porte entièrement** - `TeraTypes`,
+`TerastallizeInstruction`, `TerastallizationEvent` et l'Orbe Tera sont chez lui -, **mais les
+dresseurs ne s'en servent qu'avec Mega Showdown**, comme des trois autres :
+`TrainerGimmicks.available` coupe tous les gimmicks quand ce mod manque, le simulateur nu ne
+résolvant pas l'action de façon fiable. C'est voulu, et c'est ce que dit `docs/GIMMICKS.md`.
 
-**Aucune ligne du mod ne nomme Mega Showdown**, et rien ne compile contre lui. Ce qu'il
+**Rien ne compile contre Mega Showdown**, et son id n'est nommé qu'à un endroit,
+`TrainerGimmicks.MEGA_SHOWDOWN_MOD_ID`, pour savoir s'il est là. Ce qu'il
 apporte : les gemmes, les cristaux Z, le dynamax, le patch du simulateur qui les lui fait voir,
 et la forme à l'écran - via le `MegaEvolutionEvent` de Cobblemon, qui ne regarde pas à qui
 appartient le Pokémon. Cobblemon a bien les instructions (`ZPowerInstruction`), les événements et

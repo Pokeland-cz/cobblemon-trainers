@@ -1,6 +1,7 @@
 package matheo1712.cobbletrainers.battle.ai
 
 import com.cobblemon.mod.common.api.moves.MoveTemplate
+import com.cobblemon.mod.common.api.moves.categories.DamageCategories
 import com.cobblemon.mod.common.api.types.ElementalType
 import com.cobblemon.mod.common.api.types.ElementalTypes
 import com.cobblemon.mod.common.battles.ai.strongBattleAI.AIUtility
@@ -122,7 +123,10 @@ object BattleTypeChart {
      * as neutral, and the trainer switched out of it.
      */
     fun offence(attacker: Pokemon, defenders: List<Pokemon>): Double {
+        // Damaging moves only: Thunder Wave is no Electric coverage, and counting it made a
+        // Water type look threatened by a Pokémon that cannot hurt it at all.
         val types = attacker.moveSet.getMoves()
+            .filter { it.template.damageCategory != DamageCategories.STATUS }
             .map { it.template.getEffectiveElementalType(attacker) }
             .ifEmpty { attacker.types.toList() }
         return types.maxOfOrNull { type ->

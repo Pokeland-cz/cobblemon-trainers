@@ -87,6 +87,17 @@ c'est lui qui dit de quel type est la capacité, voir juste au-dessus.
 Cette règle rattrape aussi le tirage au hasard : une capacité tirée au sort qui se trouve être
 immunisée est refusée comme les autres.
 
+En combat double, la capacité est aussi jugée contre **la cible visée** : un Séisme visé sur un
+Vol est redirigé vers l'autre adversaire. Une capacité que le dresseur joue à la place d'une
+autre vise l'adversaire qu'elle touche le mieux - un KO d'abord, puis les dégâts -, plus une
+cible au hasard.
+
+### Bluff et Escarmouche au bon tour
+
+Un Pokémon qui vient d'entrer et connaît Bluff ou Escarmouche la joue au premier tour, sauf si
+elle ne fait rien à la cible (Bluff sur un Spectre) ou si un KO est en main. Le reste du temps,
+elle est remplacée par une attaque : elle échoue après le premier tour.
+
 ### Plus d'écran déjà posé
 
 Protection, Mur Lumière et Voile Aurore ne sont plus rejoués tant que l'écran tient : Cobblemon
@@ -102,7 +113,7 @@ Trois cas sont refusés :
 | Voile Aurore est debout | Il vaut déjà Protection et Mur Lumière |
 | Voile Aurore sans neige ni grêle | La capacité échoue |
 
-Un écran posé compte comme en place pendant huit tours, la durée que lui donne la Lumargile.
+Un écran posé compte comme en place pendant cinq tours, ou huit avec une Lumargile.
 
 ### Un changement doit servir à quelque chose
 
@@ -241,8 +252,8 @@ La priorité prêtée à l'adversaire est celle de sa capacité **la plus danger
 cible, pas la plus prioritaire de son arsenal. Sinon un joueur portant une simple Vive-Attaque
 suffirait à convaincre le dresseur qu'il ne passe jamais en premier.
 
-Distorsion et Vent Arrière ne sont pas pris en compte : l'ordre peut donc être mal jugé sous
-Distorsion.
+La paralysie, qui divise la Vitesse par deux, est prise en compte. Distorsion et Vent Arrière
+ne le sont pas : l'ordre peut donc être mal jugé sous Distorsion.
 
 ### Le dernier tour va à ce qui part encore
 

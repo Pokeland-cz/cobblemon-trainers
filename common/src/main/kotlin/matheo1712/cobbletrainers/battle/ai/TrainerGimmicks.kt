@@ -21,9 +21,9 @@ import com.cobblemon.mod.common.battles.ShowdownMoveset
  * exactly the same footing: Cobblemon has the instruction, the event and the battle buttons for
  * both, but nothing in a plain install ever offers them.
  *
- * Terastallization asks for none of that: Cobblemon ships it whole - the Tera types, the
- * instruction, the event, the Tera Orb - so a trainer declaring `terastal` works on a plain
- * install. That is the one difference of nature between them; the difference of *use* is a
+ * Terastallization is the one Cobblemon ships whole - the Tera types, the instruction, the
+ * event, the Tera Orb - but trainers still only use it with Mega Showdown loaded, like the other
+ * three: see [available]. The difference of *use* between them is a
  * moment, and three of the four have to wait for theirs - see [BattleTera], [BattleZMove] and
  * [BattleDynamax].
  *

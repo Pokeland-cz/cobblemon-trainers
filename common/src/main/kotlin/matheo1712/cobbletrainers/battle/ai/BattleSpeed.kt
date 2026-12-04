@@ -38,6 +38,11 @@ object BattleSpeed {
 
     private fun speed(pokemon: BattlePokemon): Double {
         val base = pokemon.effectedPokemon.getStat(Stats.SPEED).toDouble()
-        return base * BattleDamage.stageMultiplier(pokemon.statChanges[Stats.SPEED] ?: 0)
+        // Paralysis halves Speed, read the same way BattleDamage reads a burn. Unlike Trick Room
+        // or a Choice Scarf it is on the Pokémon itself, so there is no reason to leave it out.
+        val paralysis = if (pokemon.effectedPokemon.status?.status?.showdownName == PARALYSIS) 0.5 else 1.0
+        return base * paralysis * BattleDamage.stageMultiplier(pokemon.statChanges[Stats.SPEED] ?: 0)
     }
+
+    private const val PARALYSIS = "par"
 }
