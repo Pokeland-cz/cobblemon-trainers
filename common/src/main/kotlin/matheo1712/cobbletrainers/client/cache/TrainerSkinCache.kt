@@ -50,6 +50,12 @@ object TrainerSkinCache {
     private val pending = mutableSetOf<String>()
 
     /**
+     * The answer each skin was built from. Every versus screen pushes its trainer's skin again,
+     * and decoding the same PNG into a new GPU texture for every battle is work for nothing.
+     */
+    private val sources = mutableMapOf<String, TrainerSkinPayload>()
+
+    /**
      * The skin of that trainer if it is already here, without asking for it.
      *
      * What the battle intro reads: the server pushes its trainer's skin as the screen goes up,
@@ -71,7 +77,9 @@ object TrainerSkinCache {
     /** Takes in a server answer, turning its bytes into a texture. */
     fun accept(payload: TrainerSkinPayload) {
         pending.remove(payload.trainerId)
+        if (payload.trainerId in skins && sources[payload.trainerId] == payload) return
         val next = build(payload)
+        sources[payload.trainerId] = payload
         val previous = skins.put(payload.trainerId, next)
         // A model has no dynamic player texture. Release the old image when a reload switches
         // from a player skin to a model (same-location image replacement is handled by register).
@@ -86,6 +94,7 @@ object TrainerSkinCache {
         skins.values.forEach { skin -> if (skin.owned) skin.texture?.let { textureManager.release(it) } }
         skins.clear()
         pending.clear()
+        sources.clear()
     }
 
     private fun build(payload: TrainerSkinPayload): Skin {

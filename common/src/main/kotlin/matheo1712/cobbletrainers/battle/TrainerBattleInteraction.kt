@@ -47,6 +47,10 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
     override val type: String = TYPE
 
     override fun interact(npc: NPCEntity, player: ServerPlayer): Boolean {
+        // A versus screen is up for this player: the interaction can only come from a client
+        // that ignores its own screen, and anything opened now would land underneath it.
+        if (TrainerBattleIntro.isPending(player)) return true
+
         val trainerId = TrainerRegistry.idFromAspects(npc.aspects)
         val definition = trainerId?.let { TrainerRegistry.get(it) }
 
@@ -233,6 +237,11 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
                 return
             }
 
+            // Already waiting on a versus screen: that battle is the one about to open. Asked
+            // before the heal below, which would otherwise be handed out for a battle that
+            // never starts.
+            if (TrainerBattleIntro.isPending(player)) return
+
             // A player already in a battle is left to Cobblemon's own refusal, as before: the
             // trainer they would be told is busy may well be busy with them.
             if (!player.isInBattle()) {
@@ -354,18 +363,20 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             }
         }
 
-        /** Falls back to singles, warning about a value that is not understood. */
+        /**
+         * Falls back to singles on a value that is not understood. Silent here: this is asked
+         * several times per interaction, and [isKnownFormat] has already said so once, at load.
+         */
         fun battleFormatOf(name: String?): BattleFormat {
             if (name.isNullOrBlank()) return BattleFormat.GEN_9_SINGLES
-
-            return FORMATS[name.trim().lowercase(Locale.ROOT)] ?: run {
-                CobblemonTrainers.LOGGER.warn(
-                    "Unknown battle format '{}', falling back to singles. Expected one of: {}",
-                    name,
-                    FORMATS.keys.joinToString(", ")
-                )
-                BattleFormat.GEN_9_SINGLES
-            }
+            return FORMATS[name.trim().lowercase(Locale.ROOT)] ?: BattleFormat.GEN_9_SINGLES
         }
+
+        /** Whether [battleFormatOf] understands [name], for the load-time warning. */
+        fun isKnownFormat(name: String?): Boolean =
+            name.isNullOrBlank() || name.trim().lowercase(Locale.ROOT) in FORMATS
+
+        /** What [battleFormatOf] understands, for that same warning. */
+        fun formatNames(): Set<String> = FORMATS.keys
     }
 }

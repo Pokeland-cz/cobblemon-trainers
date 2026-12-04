@@ -37,6 +37,10 @@ trainer. The block remembers which version of the file its trainer was built fro
 | A chunk or world loads | The trainer is kept, its team's damage included | It is replaced after a short delay |
 | `/reload` | Nothing moves | It is replaced within a second |
 
+"Changed" only covers what makes up the entity: name, skin, team, outfit, and `battle.level`,
+`difficulty` and `healParty`. Fixing a line, a reward or a requirement does not replace the
+trainer. The respawn delay after a death survives the chunk unloading and a server restart.
+
 A trainer is never replaced during a battle, a versus screen or an open dialogue box: the
 replacement waits for it to end. A trainer removed from every datapack is left standing rather
 than deleted - a broken file does not empty the gyms. A block copied by a structure creates a

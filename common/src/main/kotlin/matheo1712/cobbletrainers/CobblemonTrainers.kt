@@ -14,6 +14,7 @@ import matheo1712.cobbletrainers.network.BattleLeadNetworking
 import matheo1712.cobbletrainers.network.BattleMusicNetworking
 import matheo1712.cobbletrainers.network.BattlePhoneNetworking
 import matheo1712.cobbletrainers.network.TrainerSpawnerNetworking
+import matheo1712.cobbletrainers.battle.ai.TrainerAiDebug
 import matheo1712.cobbletrainers.trainers.TrainerCalls
 import matheo1712.cobbletrainers.trainers.TrainerEntityRules
 import matheo1712.cobbletrainers.trainers.TrainerGaze
@@ -135,6 +136,7 @@ object CobblemonTrainers {
         BattleMusicNetworking.register()
         BattleIntroNetworking.register()
         TrainerCalls.register()
+        TrainerAiDebug.register()
 
         Platform.current.registerReloadListener(PackType.SERVER_DATA, id(DATAPACK_ROOT), TrainerReloadListener::onResourceManagerReload)
 

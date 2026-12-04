@@ -40,6 +40,9 @@ import net.minecraft.server.packs.resources.ResourceManager
  */
 object CobblemonTrainersClient {
 
+    /** The server's registry generation the cached skins and teams were sent under. */
+    private var phoneGeneration: Int? = null
+
     fun onInitializeClient() {
         ClientPokemonSelection.register()
         ClientBattleMusic.register()
@@ -49,6 +52,13 @@ object CobblemonTrainersClient {
         }
 
         ClientPlatform.current.receive(OpenBattlePhonePayload.TYPE) { payload, client ->
+            // A server `/reload` since the last listing: the skins and teams kept from it may
+            // belong to trainers that have changed, so they are asked for again.
+            if (phoneGeneration != null && phoneGeneration != payload.generation) {
+                TrainerSkinCache.clear()
+                TrainerTeamCache.clear()
+            }
+            phoneGeneration = payload.generation
             client.setScreen(BattlePhoneScreen(payload))
         }
 
@@ -80,6 +90,7 @@ object CobblemonTrainersClient {
             TrainerSkinCache.clear()
             TrainerTeamCache.clear()
             ClientBattleMusic.clear()
+            phoneGeneration = null
         }
 
         ClientPlatform.current.onEntityUnload(::releaseNpcSkin)

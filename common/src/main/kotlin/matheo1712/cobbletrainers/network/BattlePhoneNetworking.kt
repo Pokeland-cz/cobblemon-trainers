@@ -103,7 +103,7 @@ object BattlePhoneNetworking {
             )
         }
 
-        Platform.current.send(player, OpenBattlePhonePayload(entries, color))
+        Platform.current.send(player, OpenBattlePhonePayload(entries, color, TrainerRegistry.generation))
     }
 
     /**
@@ -316,13 +316,23 @@ private fun RegistryFriendlyByteBuf.readOptionalText(): String? =
     if (readBoolean()) readUtf() else null
 
 /** Server -> client: the listed trainers and what the player has done about them. */
-data class OpenBattlePhonePayload(val entries: List<BattlePhoneEntry>, val color: String) : CustomPacketPayload {
+/**
+ * @param generation [TrainerRegistry.generation] when the listing was built. The client keeps
+ *   the skins and teams it was sent until it leaves the world; a different number here means a
+ *   `/reload` happened in the meantime, and what it kept may describe trainers that changed.
+ */
+data class OpenBattlePhonePayload(
+    val entries: List<BattlePhoneEntry>,
+    val color: String,
+    val generation: Int
+) : CustomPacketPayload {
 
     override fun type(): CustomPacketPayload.Type<OpenBattlePhonePayload> = TYPE
 
     companion object {
         val TYPE: CustomPacketPayload.Type<OpenBattlePhonePayload> =
-            CustomPacketPayload.Type(CobblemonTrainers.id("open_battle_phone"))
+            // v2 added the registry generation; see TrainerSkinPayload for why the id moves.
+            CustomPacketPayload.Type(CobblemonTrainers.id("open_battle_phone_v2"))
 
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, OpenBattlePhonePayload> =
             CustomPacketPayload.codec(
@@ -351,6 +361,7 @@ data class OpenBattlePhonePayload(val entries: List<BattlePhoneEntry>, val color
                         }
                     }
                     buf.writeUtf(payload.color)
+                    buf.writeVarInt(payload.generation)
                 },
                 { buf ->
                     OpenBattlePhonePayload(
@@ -380,7 +391,8 @@ data class OpenBattlePhonePayload(val entries: List<BattlePhoneEntry>, val color
                                 }
                             )
                         },
-                        buf.readUtf()
+                        buf.readUtf(),
+                        buf.readVarInt()
                     )
                 }
             )

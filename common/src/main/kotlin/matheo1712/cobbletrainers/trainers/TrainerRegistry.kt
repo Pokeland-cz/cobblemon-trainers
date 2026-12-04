@@ -117,7 +117,7 @@ object TrainerRegistry {
             }
 
         listedOrder = sortForDisplay(trainers.filterValues { it.progress.listed }.toList())
-        trainers.forEach { (id, definition) -> fingerprints[id] = digest(GSON.toJson(definition)) }
+        trainers.forEach { (id, definition) -> fingerprints[id] = digest(GSON.toJson(entityParts(definition))) }
         generation++
 
         CobblemonTrainers.LOGGER.info(
@@ -151,11 +151,28 @@ object TrainerRegistry {
     }
 
     /**
-     * What this trainer's definition looks like today, as a short digest, or null for a trainer
-     * no pack provides. Two equal fingerprints are the same definition: taken from the bound
+     * What this trainer's entity is built from today, as a short digest, or null for a trainer
+     * no pack provides. Two equal fingerprints build the same entity: taken from the bound
      * object rather than the file, so whitespace and key order in the JSON change nothing.
      */
     fun fingerprint(id: ResourceLocation): String? = fingerprints[id]
+
+    /**
+     * The fields [TrainerSpawner.spawn] writes onto the entity, and nothing else. Messages,
+     * rewards, requirements, format, music and the rest are read from the registry when they are
+     * used, so a typo fixed in `messages.win` must not rebuild every spawner's trainer - a rebuild
+     * costs a new UUID and, for a `healParty: false` trainer, the damage it was meant to keep.
+     * A field that `spawn` starts reading belongs here as well.
+     */
+    private fun entityParts(definition: TrainerDefinition): List<Any?> = listOf(
+        definition.name,
+        definition.skin,
+        definition.team,
+        definition.cosmetics,
+        definition.battle.level,
+        definition.battle.difficulty,
+        definition.battle.healParty
+    )
 
     private fun digest(text: String): String =
         MessageDigest.getInstance("SHA-256")

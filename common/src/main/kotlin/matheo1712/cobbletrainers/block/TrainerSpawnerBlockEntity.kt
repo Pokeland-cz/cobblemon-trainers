@@ -72,11 +72,29 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
     private var structureCopyCleanupUntil = 0L
 
     /**
-     * Game time at which the next spawn is due, or 0 when nothing is pending. Not saved: it is
-     * a timer measured in a running world's game time, worth nothing in another one, and losing
-     * it across a restart costs at most one delay.
+     * Game time at which the next spawn is due, or 0 when nothing is pending.
+     *
+     * The wait after a death is saved (see [savedRespawnAt]); without it a chunk that unloaded
+     * and came back - or a restart - put a trainer with a day-long delay back three seconds
+     * later.
      */
     private var respawnAt: Long = 0L
+
+    /**
+     * The respawn deadline read from NBT, applied on the first tick once the level is known. It
+     * is only trusted for the position it was saved at, so a structure copy of a block whose
+     * trainer had just died spawns its own at once instead of inheriting the wait, and it is
+     * capped at today's delay, which also bounds a game time carried over from another world.
+     */
+    private var savedRespawnAt: Long? = null
+
+    /**
+     * Spreads spawners over the [CHECK_INTERVAL_TICKS] window instead of having every block in
+     * every loaded chunk do its entity lookups on the same tick.
+     */
+    private val tickPhase: Long = Math.floorMod(worldPosition.hashCode(), CHECK_INTERVAL_TICKS.toInt()).toLong()
+
+    private val spawnerAspect: String = CobblemonTrainers.SPAWNER_ASPECT_PREFIX + worldPosition.asLong()
 
     /**
      * Whether this block has seen its trainer alive since the level loaded. It tells a trainer
@@ -102,6 +120,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
             warnedUnknownTrainer = false
             despawnTrainer()
             respawnAt = 0L
+            savedRespawnAt = null
         }
         setChanged()
     }
@@ -129,20 +148,33 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         despawnTrainer()
         refreshAfterLoad = false
         respawnAt = 0L
+        savedRespawnAt = null
         seenAlive = false
-        spawn(level, id)
+        // despawnTrainer has just swept; nothing can have appeared since.
+        spawn(level, id, sweep = false)
         return spawnedTrainer != null
     }
 
     fun serverTick(level: ServerLevel) {
         // Once a second is plenty: nothing here reacts to a single tick, and the entity lookup
         // and distance check would otherwise run on every spawner in every loaded chunk.
-        if (level.gameTime % CHECK_INTERVAL_TICKS != 0L) return
+        val time = level.gameTime + tickPhase
+        if (time % CHECK_INTERVAL_TICKS != 0L) return
 
         val id = trainerId ?: return
         val tracked = spawnedTrainer?.let { level.getEntity(it) as? NPCEntity }
 
         if (refreshAfterLoad) {
+            // The trainer had died before the chunk was saved: finish its wait rather than
+            // replacing it after the short grace below.
+            val saved = savedRespawnAt
+            savedRespawnAt = null
+            if (saved != null && tracked == null) {
+                refreshAfterLoad = false
+                seenAlive = true
+                respawnAt = saved.coerceIn(level.gameTime, level.gameTime + respawnDelaySeconds * 20L)
+                return
+            }
             if (respawnAt == 0L) {
                 respawnAt = level.gameTime + RELOAD_GRACE_TICKS
                 structureCopyCleanupUntil = level.gameTime + STRUCTURE_COPY_CLEANUP_TICKS
@@ -180,7 +212,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
             // The copy-cleanup window covers a structure; the slow sweep after it covers an old
             // trainer whose chunk came back late, which would otherwise stand beside its
             // replacement for good.
-            if (level.gameTime <= structureCopyCleanupUntil || level.gameTime % ORPHAN_SWEEP_TICKS == 0L) {
+            if (level.gameTime <= structureCopyCleanupUntil || time % ORPHAN_SWEEP_TICKS == 0L) {
                 sweepOrphans(level, tracked.uuid)
             }
             if (refreshIfStale(tracked, id)) return
@@ -200,6 +232,8 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
 
         if (respawnAt == 0L && spawnedTrainer != null) {
             respawnAt = level.gameTime + if (seenAlive) respawnDelaySeconds * 20L else RELOAD_GRACE_TICKS
+            // Saved with the chunk, so the wait survives it unloading.
+            if (seenAlive) setChanged()
             return
         }
         if (level.gameTime < respawnAt) return
@@ -245,7 +279,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
             TrainerBattleIntro.isHeld(npc) ||
             TrainerDialogue.anyoneTalking(npc)
 
-    private fun spawn(level: ServerLevel, id: ResourceLocation) {
+    private fun spawn(level: ServerLevel, id: ResourceLocation, sweep: Boolean = true) {
         val definition = TrainerRegistry.get(id)
         if (definition == null) {
             if (!warnedUnknownTrainer) {
@@ -261,7 +295,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         }
         warnedUnknownTrainer = false
 
-        sweepOrphans(level)
+        if (sweep) sweepOrphans(level)
 
         val npc = TrainerSpawner.spawn(
             server = level.server,
@@ -343,8 +377,7 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
     private fun spawnPosition(): Vec3 =
         Vec3(worldPosition.x + 0.5, worldPosition.y.toDouble(), worldPosition.z + 0.5)
 
-    private fun spawnerAspect(): String =
-        CobblemonTrainers.SPAWNER_ASPECT_PREFIX + worldPosition.asLong()
+    private fun spawnerAspect(): String = spawnerAspect
 
     override fun loadAdditional(tag: CompoundTag, registries: HolderLookup.Provider) {
         super.loadAdditional(tag, registries)
@@ -371,6 +404,8 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         spawnedFingerprint = tag.getString(FINGERPRINT_KEY).takeIf { it.isNotEmpty() }
         seenAlive = false
         respawnAt = 0L
+        savedRespawnAt = tag.getLong(RESPAWN_AT_KEY)
+            .takeIf { it > 0L && tag.getLong(RESPAWN_POS_KEY) == worldPosition.asLong() }
         refreshAfterLoad = trainerId != null
     }
 
@@ -390,6 +425,12 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
 
         spawnedTrainer?.let { tag.putUUID(SPAWNED_KEY, it) }
         spawnedFingerprint?.let { tag.putString(FINGERPRINT_KEY, it) }
+        // Only a dead trainer's wait: the grace of a freshly loaded block is not worth keeping.
+        val pending = if (respawnAt > 0L && seenAlive) respawnAt else savedRespawnAt
+        if (pending != null && pending > 0L) {
+            tag.putLong(RESPAWN_AT_KEY, pending)
+            tag.putLong(RESPAWN_POS_KEY, worldPosition.asLong())
+        }
     }
 
     companion object {
@@ -418,6 +459,8 @@ class TrainerSpawnerBlockEntity(pos: BlockPos, state: BlockState) :
         private const val DELAY_KEY = "RespawnDelay"
         private const val SPAWNED_KEY = "SpawnedTrainer"
         private const val FINGERPRINT_KEY = "SpawnedDefinition"
+        private const val RESPAWN_AT_KEY = "RespawnAt"
+        private const val RESPAWN_POS_KEY = "RespawnPos"
 
         /** How often a settled block looks around for a stray copy of its trainer. */
         private const val ORPHAN_SWEEP_TICKS = 30 * 20L

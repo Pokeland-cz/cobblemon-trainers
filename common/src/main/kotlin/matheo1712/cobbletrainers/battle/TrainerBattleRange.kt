@@ -61,6 +61,9 @@ object TrainerBattleRange {
         watched.remove(battle.battleId)
     }
 
+    private var ticks = 0
+    private const val CHECK_INTERVAL_TICKS = 10
+
     /** Drops everything, for a server whose battles are not going to end any more. */
     fun clear() {
         watched.clear()
@@ -69,6 +72,9 @@ object TrainerBattleRange {
     /** Drops what has ended, and ends what has gone out of reach. */
     fun tick() {
         if (watched.isEmpty()) return
+        // A player walking off is not a matter of one tick: twice a second is as good as every
+        // tick, at a tenth of the distance checks.
+        if (++ticks % CHECK_INTERVAL_TICKS != 0) return
 
         val gone = mutableListOf<PokemonBattle>()
         watched.values.removeIf { watch ->

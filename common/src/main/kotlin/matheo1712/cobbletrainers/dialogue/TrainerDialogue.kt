@@ -21,6 +21,7 @@ import com.cobblemon.mod.common.util.isInBattle
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.battle.TrainerBattleInteraction
 import matheo1712.cobbletrainers.trainers.TrainerDefinition
+import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
@@ -91,7 +92,7 @@ object TrainerDialogue {
         val refusal = TrainerBattleInteraction.takenRefusal(npc, player, definition)?.let { listOf(it) }
             ?: TrainerBattleInteraction.refusal(player, trainerId, definition)
         val pages = if (refusal.isEmpty()) {
-            challengePages(npc, player, definition)
+            challengePages(npc, player, trainerId, definition)
         } else {
             listOf(page(PAGE_REFUSAL, refusal, DialogueNoInput(close())))
         }
@@ -156,12 +157,21 @@ object TrainerDialogue {
     private fun challengePages(
         npc: NPCEntity,
         player: ServerPlayer,
+        trainerId: ResourceLocation,
         definition: TrainerDefinition
     ): List<DialoguePage> {
         val battle = action { active ->
             // Closing first is what Cobblemon's own NPC dialogue does: the box is gone before
             // the battle interface takes over the screen.
             active.close()
+            // The greeting was decided when the box opened, and the box can stay open for as
+            // long as the player likes: a key item dropped, a Pokémon boxed or a level gained in
+            // the meantime must not carry them past a requirement they no longer meet.
+            val refused = TrainerBattleInteraction.refusal(player, trainerId, definition)
+            if (refused.isNotEmpty()) {
+                refused.forEach { player.sendSystemMessage(it.copy().withStyle(ChatFormatting.GRAY)) }
+                return@action
+            }
             TrainerBattleInteraction.startBattle(npc, player, definition)
         }
 

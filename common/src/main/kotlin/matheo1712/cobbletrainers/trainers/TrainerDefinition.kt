@@ -3,6 +3,7 @@ package matheo1712.cobbletrainers.trainers
 import com.google.gson.JsonElement
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.intro.TrainerIntros
+import matheo1712.cobbletrainers.battle.TrainerBattleInteraction
 import matheo1712.cobbletrainers.battle.TrainerBattleMusic
 import matheo1712.cobbletrainers.battle.ai.TrainerGimmicks
 import net.minecraft.resources.ResourceLocation
@@ -134,6 +135,13 @@ data class TrainerBattleSettings(
      */
     fun validate(id: ResourceLocation) {
         validateIntro(id)
+
+        if (!TrainerBattleInteraction.isKnownFormat(format)) {
+            CobblemonTrainers.LOGGER.warn(
+                "Trainer {}: unknown battle.format '{}', the battle falls back to singles. Expected one of: {}",
+                id, format, TrainerBattleInteraction.formatNames().joinToString(", ")
+            )
+        }
 
         for (name in gimmicks) {
             if (TrainerGimmicks.isSupported(name)) continue

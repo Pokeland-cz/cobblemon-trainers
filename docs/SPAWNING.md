@@ -37,6 +37,11 @@ le dresseur est créé. Le bloc retient de quelle version du fichier son dresseu
 | Chargement d'un chunk ou d'un monde | Le dresseur est gardé, dégâts de son équipe compris | Il est remplacé après un court délai |
 | `/reload` | Rien ne bouge | Il est remplacé dans la seconde |
 
+« Modifiée » ne vise que ce qui fait l'entité : nom, skin, équipe, tenue, et `battle.level`,
+`difficulty` et `healParty`. Corriger une réplique, une récompense ou une condition ne remplace
+pas le dresseur. Le délai de réapparition après une mort survit au déchargement du chunk et au
+redémarrage du serveur.
+
 Un dresseur n'est jamais remplacé pendant un combat, un écran de versus ou une boîte de
 dialogue ouverte : le remplacement attend la fin. Un dresseur retiré de tous les datapacks est
 laissé en place plutôt que supprimé - un fichier cassé ne vide pas les arènes. Une copie du bloc

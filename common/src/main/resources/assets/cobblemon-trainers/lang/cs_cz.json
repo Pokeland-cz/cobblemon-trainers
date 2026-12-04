@@ -123,6 +123,7 @@
   "cobblemon-trainers.chat.call.unknown": "Takový trenér neexistuje.",
   "cobblemon-trainers.chat.call.in_battle": "Tvůj přivolaný trenér právě bojuje. Počkej, až bitva skončí.",
   "cobblemon-trainers.chat.call.cooldown": "Chvíli počkej, než zavoláš znovu.",
+  "cobblemon-trainers.chat.call.not_now": "Teď nemůžeš nikomu zavolat.",
   "cobblemon-trainers.chat.no_pokemon": "K bitvě potřebuješ aspoň jednoho Pokémona.",
 
   "cobblemon-trainers.location.separator": ", ",

@@ -354,6 +354,12 @@ Points à ne pas redécouvrir :
   que d'être écrits côté client : le réglage reste à côté de la piste par défaut.
 - **`"stream": true` est obligatoire** sur un morceau long, sinon Minecraft charge tout le
   fichier en mémoire - et une piste qui boucle le reste tout le combat.
+- **Le client lâche un thème qui a survécu à son combat.** L'arrêt part d'un `onEndHandler`
+  côté serveur, derrière ceux de tous les autres mods : une exception avant le nôtre, ou un
+  paquet perdu, laissait le thème boucler et la musique du monde muette jusqu'à la déconnexion.
+  `ClientBattleMusic.orphaned` coupe un thème **de combat** tenu dix secondes sans
+  `CobblemonClient.battle` ni `BattleIntroScreen` - la seule absence légitime étant l'instant
+  entre l'écran de versus et l'interface de combat. Un aperçu du Battle Phone n'est pas concerné.
 - **Une piste déjà jouée n'est pas rejouée.** `ClientBattleMusic.play` rend la main quand
   `playing.location` est déjà la piste demandée. C'est ce qui permet à l'écran de versus de
   lancer le thème quelques secondes avant le combat sans que `BATTLE_STARTED_POST`, qui demande
@@ -733,9 +739,19 @@ Points à ne pas redécouvrir :
 - **`respawnAt` ne vide pas `spawnedTrainer`.** Un chunk qui vient de se charger peut ne pas
   encore avoir ses entités : le tick suivant retrouve le dresseur par UUID et annule la
   réapparition programmée. Vider l'UUID tout de suite ferait un doublon à chaque rechargement.
-  `respawnAt` n'est pas sauvegardé - c'est un temps de jeu absolu, sans valeur dans un autre
-  monde - et le transitoire `seenAlive` distingue le dresseur qu'on a vu mourir (délai complet)
-  de celui qui n'est pas encore là (`RELOAD_GRACE_TICKS`).
+  Le transitoire `seenAlive` distingue le dresseur qu'on a vu mourir (délai complet) de celui
+  qui n'est pas encore là (`RELOAD_GRACE_TICKS`).
+- **L'attente après une mort est sauvegardée**, elle (`RespawnAt`, en temps de jeu absolu). Ne
+  pas la sauvegarder faisait revenir un dresseur à 24 h de délai trois secondes après un
+  déchargement de chunk ou un redémarrage, la grâce de rechargement prenant sa place. Deux
+  garde-fous la rendent inoffensive à copier : elle n'est crue qu'à la position où elle a été
+  écrite (`RespawnPos`), donc une copie de structure fait apparaître son propre dresseur tout de
+  suite, et elle est bornée au délai configuré, ce qui borne aussi un temps de jeu venu d'un
+  autre monde. La grâce de rechargement, elle, n'est jamais sauvegardée.
+- **Les blocs ne tournent pas tous au même tick.** La vérification de chaque seconde est
+  décalée par un `tickPhase` tiré de la position, et le balayage des orphelins suit le même
+  décalage : sans ça, chaque bloc de chaque chunk chargé faisait ses recherches d'entités sur
+  le même tick. `respawnNow` ne balaie qu'une fois, `despawnTrainer` venant de le faire.
 - **Une structure emporte la configuration toute seule.** `StructureTemplate.fillFromWorld`
   appelle `saveWithId` et `placeInWorld` rappelle `loadWithComponents` : le NBT du block entity
   fait le voyage sans qu'on ait rien à écrire. Le piège est l'inverse - l'état d'exécution part
@@ -828,7 +844,10 @@ Points à ne pas redécouvrir :
   `frame.png` doit correspondre aux constantes `INNER_*` de l'écran : c'est lui qui délimite la
   zone dessinée.
 - **Les textures sont libérées à la déconnexion** (`ClientPlayConnectionEvents.DISCONNECT`) :
-  un autre serveur peut avoir d'autres dresseurs sous les mêmes ID.
+  un autre serveur peut avoir d'autres dresseurs sous les mêmes ID. Et **après un `/reload` du
+  serveur** : le listing porte `TrainerRegistry.generation`, et un numéro qui a changé depuis le
+  dernier vide les skins et les équipes gardés. Un skin identique à celui déjà construit - celui
+  que chaque écran de versus repousse - n'est pas redécodé (`TrainerSkinCache.sources`).
 - **L'équipe n'est envoyée qu'après la victoire.** Le serveur revérifie `TrainerProgress`
   avant de répondre : la fiche est une récompense, pas un outil pour repérer le prochain
   combat. Un dresseur pas encore battu reçoit une réponse *vide*, pas une absence de réponse,
@@ -1558,9 +1577,11 @@ Points à ne pas redécouvrir :
   réponse déjà donnée tant qu'elle reste valide. Sans ça, la seconde passe lisait un `struck`
   que la première venait de remplir : une Frimousse intacte y paraissait cassée.
 - **Rien de *nous* ne doit remonter de `choose()`.** Un combat attend cette réponse : une
-  exception y laisserait le joueur enfermé dans un combat où personne ne peut jouer. D'où le
-  `try/catch`, qui rend la décision de Cobblemon telle quelle. Il entoure nos corrections
-  seulement : l'appel au délégué est **au-dessus**, délibérément. Cobblemon 1.8 y a ajouté un
+  exception y laisserait le joueur enfermé dans un combat où personne ne peut jouer. D'où deux
+  `try/catch` : celui de `decide()` autour des corrections, et celui de `choose()` autour de tout
+  le reste - le cache, le gimmick, `reserve` -, qui rend la réponse de Cobblemon déjà obtenue, ou
+  la lui redemande. Ni l'un ni l'autre n'entoure l'appel au délégué, délibérément : `choose()`
+  relance ce qui vient de lui (`cobblemonFailed`). Cobblemon 1.8 y a ajouté un
   chemin qui lève - plus de coup jouable et pas de Lutte injectée, et c'est une
   `IllegalActionChoiceException` -, et cette exception est la sienne, à traiter comme si notre
   couche n'était pas là. L'avaler rendrait à sa place une décision qu'il vient de déclarer
@@ -1919,8 +1940,6 @@ qui sert des deux côtés déclare `supported_formats` en intervalle, sinon l'é
 packs l'affiche comme incompatible. C'est ce que fait `examples/cobblemonrlm/pack.mcmeta`.
 
 ### Mixins
-
-`ExampleMixin` est le stub du template Fabric, sans effet.
 
 `client.ClientLevelMixin` rend le bloc de dresseur visible quand on tient son item ; il est
 décrit sous « Le bloc de dresseur ». `client.MusicManagerMixin` retient la musique de fond du

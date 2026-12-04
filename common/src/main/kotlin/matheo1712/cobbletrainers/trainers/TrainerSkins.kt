@@ -85,7 +85,14 @@ object TrainerSkins {
                 }
             } catch (e: Exception) {
                 LOGGER.warn("Failed to resolve skin '{}': {}", skin.value, e.message)
-                defaultTexture()
+                // The fallback reads a resource too, and a throw from here would leave the
+                // caller waiting for an answer that never comes.
+                try {
+                    defaultTexture()
+                } catch (fallback: Exception) {
+                    LOGGER.warn("Failed to load the default trainer skin: {}", fallback.message)
+                    null
+                }
             }
             consumer(texture)
         }

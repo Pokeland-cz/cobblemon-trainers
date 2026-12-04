@@ -62,6 +62,9 @@ object TrainerGaze {
         // see it on NPCEntity and rejects the cast outright. The hop through Any is what every
         // mixin accessor call from Kotlin needs; it is not a smell to be tidied away.
         val goals = (entity as Any as MobAccessor).cobbletrainersGoalSelector()
+        // One look is enough: an entity added to a level a second time would otherwise stack
+        // a goal per load.
+        if (goals.availableGoals.any { it.goal is LookAtPlayerGoal }) return
         goals.addGoal(
             GAZE_PRIORITY,
             LookAtPlayerGoal(entity, Player::class.java, GAZE_DISTANCE, GAZE_PROBABILITY)

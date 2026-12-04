@@ -161,8 +161,12 @@ data class BattleIntroPayload(
                 }
             )
 
-        /** Big enough for a scene of a few dozen layers, small enough to be a limit. */
-        private const val MAX_SCENE = 64 * 1024
+        /**
+         * Big enough for a scene of a few dozen layers, small enough to be a limit. A scene over
+         * it is refused when it loads ([TrainerIntros][matheo1712.cobbletrainers.intro.TrainerIntros]):
+         * writing it would throw inside netty and disconnect the player the battle was for.
+         */
+        const val MAX_SCENE = 64 * 1024
     }
 }
 

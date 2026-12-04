@@ -1,8 +1,10 @@
 package matheo1712.cobbletrainers.client.cache
 
 import matheo1712.cobbletrainers.CobblemonTrainers
+import com.cobblemon.mod.common.entity.npc.NPCEntity
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
+import java.util.WeakHashMap
 
 /**
  * Lets a resource pack on this client win over the skin image the server sent.
@@ -59,9 +61,33 @@ object TrainerSkinOverrides {
     /** The override a trainer's aspects point at, if this client has it. */
     fun overrideFor(aspects: Set<String>): ResourceLocation? = override(declared(aspects))
 
+    /** What [forEntity] answered, and the aspect set it answered for. */
+    private class Answer(val aspects: Set<String>, val override: ResourceLocation?)
+
+    /**
+     * Weak on the entity, so a trainer leaving the world takes its entry along. Every NPC in view
+     * passes through here once a frame, trainers or not, so non-trainers are remembered too.
+     */
+    private val answers = WeakHashMap<NPCEntity, Answer>()
+
+    /**
+     * The override for one NPC on screen, or null - including for an NPC that is not one of our
+     * trainers. Kept until its aspects change: Cobblemon replaces the set on a resync rather than
+     * mutating it, so comparing by identity is enough, as in the outfit renderer.
+     */
+    fun forEntity(npc: NPCEntity): ResourceLocation? {
+        val aspects = npc.aspects
+        answers[npc]?.let { if (it.aspects === aspects) return it.override }
+        val isTrainer = aspects.any { it.startsWith(CobblemonTrainers.TRAINER_ASPECT_PREFIX) }
+        val result = if (isTrainer) overrideFor(aspects) else null
+        answers[npc] = Answer(aspects, result)
+        return result
+    }
+
     /** Forgets what the old resource packs held. */
     fun clear() {
         present.clear()
+        answers.clear()
     }
 
     private fun exists(location: ResourceLocation): Boolean =

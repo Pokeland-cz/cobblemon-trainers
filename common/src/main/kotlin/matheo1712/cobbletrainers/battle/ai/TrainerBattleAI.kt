@@ -154,7 +154,38 @@ class TrainerBattleAI(
 
     override fun onHealthChange(packet: BattleHealthChangePacket) = delegate.onHealthChange(packet)
 
+    /**
+     * Cobblemon's own answer to the request being handled, and whether asking for it threw.
+     * They are what [choose] falls back on when something of ours fails around [decide].
+     */
+    private var cobblemonChoice: ShowdownActionResponse? = null
+    private var cobblemonFailed = false
+
+    /**
+     * Nothing of ours may escape to the battle, which waits on this answer: [decide] guards the
+     * corrections, and this guards the rest - the cache, the gimmick, the bench bookkeeping. A
+     * failure there answers with Cobblemon's own choice. What Cobblemon itself throws is its
+     * own business and goes through untouched, as it would without this layer.
+     */
     override fun choose(
+        activePokemon: ActiveBattlePokemon,
+        battle: PokemonBattle,
+        aiSide: BattleSide,
+        moveset: ShowdownMoveset?,
+        forceSwitch: Boolean
+    ): ShowdownActionResponse {
+        cobblemonChoice = null
+        cobblemonFailed = false
+        return try {
+            chooseCorrected(activePokemon, battle, aiSide, moveset, forceSwitch)
+        } catch (exception: Exception) {
+            if (cobblemonFailed) throw exception
+            LOGGER.error("Trainer AI layer failed, answering with Cobblemon's own choice", exception)
+            cobblemonChoice ?: delegate.choose(activePokemon, battle, aiSide, moveset, forceSwitch)
+        }
+    }
+
+    private fun chooseCorrected(
         activePokemon: ActiveBattlePokemon,
         battle: PokemonBattle,
         aiSide: BattleSide,
@@ -341,7 +372,13 @@ class TrainerBattleAI(
         request: DecisionKey,
         freshActive: Boolean
     ): ShowdownActionResponse {
-        val choice = delegate.choose(activePokemon, battle, aiSide, moveset, forceSwitch)
+        val choice = try {
+            delegate.choose(activePokemon, battle, aiSide, moveset, forceSwitch)
+        } catch (exception: Exception) {
+            cobblemonFailed = true
+            throw exception
+        }
+        cobblemonChoice = choice
         if (level == CorrectionLevel.NONE || moveset == null) return choice
 
         // A battle waits on this answer: anything thrown here would leave the player stuck in a

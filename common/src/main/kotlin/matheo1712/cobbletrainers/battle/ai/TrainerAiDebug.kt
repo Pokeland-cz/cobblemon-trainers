@@ -2,6 +2,7 @@ package matheo1712.cobbletrainers.battle.ai
 
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle
 import matheo1712.cobbletrainers.CobblemonTrainers
+import matheo1712.cobbletrainers.platform.Platform
 import net.minecraft.ChatFormatting
 import net.minecraft.server.level.ServerPlayer
 import java.util.UUID
@@ -15,12 +16,21 @@ import java.util.UUID
  * correction into a chat line naming what was refused and what replaced it, so a bad threshold
  * shows itself in one fight instead of a session.
  *
- * The set is in memory only: a debug switch that survived a restart would keep spamming someone
- * who has long forgotten turning it on.
+ * The set is in memory only, and forgotten on disconnect: a debug switch that survived a restart
+ * or a relog would keep spamming someone who has long forgotten turning it on.
  */
 object TrainerAiDebug {
 
     private val watchers = mutableSetOf<UUID>()
+
+    /**
+     * Turns the switch off for whoever leaves. Left on, it outlived the session it was meant for
+     * - the player came back to a chat full of AI notes - and kept [idle] false, so every
+     * correction of every battle formatted a line for nobody.
+     */
+    fun register() {
+        Platform.current.onDisconnect { watchers.remove(it.uuid) }
+    }
 
     /** Flips the switch for [player] and returns its new state. */
     fun toggle(player: ServerPlayer): Boolean =

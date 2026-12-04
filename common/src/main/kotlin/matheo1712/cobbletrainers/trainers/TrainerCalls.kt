@@ -4,6 +4,7 @@ import matheo1712.cobbletrainers.platform.Platform
 
 import com.cobblemon.mod.common.battles.BattleRegistry
 import com.cobblemon.mod.common.entity.npc.NPCEntity
+import com.cobblemon.mod.common.util.isInBattle
 import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.battle.TrainerBattleIntro
 import matheo1712.cobbletrainers.dialogue.TrainerDialogue
@@ -137,6 +138,15 @@ object TrainerCalls {
             return
         }
         lastRequest[player.uuid] = now
+
+        // None of these can press the button through the Battle Phone - a dead player or a
+        // spectator has no use of the item, and a versus screen covers it - so the request comes
+        // from a screen left open across the change, or from a client that ignores its own.
+        // A trainer summoned now would be one its caller cannot face.
+        if (!player.isAlive || player.isSpectator || player.isInBattle() || TrainerBattleIntro.isPending(player)) {
+            deny(player, CobblemonTrainers.lang("chat.call.not_now"))
+            return
+        }
 
         // Callability is the trainer's `notCallable` switch, checked below once the trainer is
         // known to this player.

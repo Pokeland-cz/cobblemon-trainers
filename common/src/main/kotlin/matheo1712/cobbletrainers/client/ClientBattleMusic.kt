@@ -1,5 +1,8 @@
 package matheo1712.cobbletrainers.client
 
+import com.cobblemon.mod.common.client.CobblemonClient
+import matheo1712.cobbletrainers.CobblemonTrainers
+import matheo1712.cobbletrainers.client.gui.BattleIntroScreen
 import matheo1712.cobbletrainers.client.platform.ClientPlatform
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
@@ -48,6 +51,16 @@ object ClientBattleMusic {
      */
     private const val SILENCE_TOLERANCE_TICKS = 20
 
+    /** Consecutive ticks a battle theme has been held with no battle and no versus screen. */
+    private var orphanTicks = 0
+
+    /**
+     * How long a battle theme may outlive any sign of its battle. Far longer than the moment
+     * between a versus screen closing and the battle interface opening, which is the one
+     * legitimate gap.
+     */
+    private const val ORPHAN_TOLERANCE_TICKS = 200
+
     fun register() {
         ClientPlatform.current.onClientTick { client -> watch(client) }
     }
@@ -64,6 +77,7 @@ object ClientBattleMusic {
      * than retried every second; the theme comes back once the slider does.
      */
     private fun watch(client: Minecraft) {
+        if (orphaned(client)) return
         val theme = playing
         if (theme == null || client.soundManager.isActive(theme) || muted(client)) {
             silentTicks = 0
@@ -73,6 +87,31 @@ object ClientBattleMusic {
 
         silentTicks = 0
         start(client, theme.location)
+    }
+
+    /**
+     * Lets go of a battle theme whose battle is gone without the server saying so.
+     *
+     * The stop comes from an end handler on the server, behind every other mod's: one of them
+     * throwing before ours, or a stop packet lost to a dimension change, left the theme looping
+     * and the world's music held back until the next disconnect. The client knows on its own
+     * whether a battle is on, so after a while without one - and without a versus screen, which
+     * starts the theme ahead of its battle - the theme is dropped. A phone preview has neither
+     * and is left alone.
+     *
+     * @return true when the theme was just dropped, and there is nothing left to watch.
+     */
+    private fun orphaned(client: Minecraft): Boolean {
+        if (playing == null || preview || CobblemonClient.battle != null || client.screen is BattleIntroScreen) {
+            orphanTicks = 0
+            return false
+        }
+        if (++orphanTicks < ORPHAN_TOLERANCE_TICKS) return false
+
+        CobblemonTrainers.LOGGER.debug("Battle theme {} outlived its battle, stopping it", playing?.location)
+        orphanTicks = 0
+        silence()
+        return true
     }
 
     /** The engine never starts a sound it would play at zero: nothing to restart then. */
@@ -139,6 +178,7 @@ object ClientBattleMusic {
     /** Builds the looping instance and hands it to the engine; [preview] is left as it is. */
     private fun start(client: Minecraft, track: ResourceLocation) {
         silentTicks = 0
+        orphanTicks = 0
         val theme = SimpleSoundInstance(
             track,
             SoundSource.MUSIC,
@@ -181,5 +221,6 @@ object ClientBattleMusic {
         preview = false
         playing = null
         silentTicks = 0
+        orphanTicks = 0
     }
 }

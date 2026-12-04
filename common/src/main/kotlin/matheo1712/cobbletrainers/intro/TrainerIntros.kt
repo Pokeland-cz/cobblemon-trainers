@@ -3,6 +3,8 @@ package matheo1712.cobbletrainers.intro
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import matheo1712.cobbletrainers.CobblemonTrainers
+import matheo1712.cobbletrainers.network.BattleIntroNetworking
+import matheo1712.cobbletrainers.network.BattleIntroPayload
 import matheo1712.cobbletrainers.trainers.PackJson
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
@@ -56,8 +58,16 @@ object TrainerIntros {
                 try {
                     resource.open().use { stream ->
                         stream.bufferedReader().use { reader ->
-                            val intro = PackJson.read(GSON, reader, TrainerIntro::class.java)
-                            intros[id] = intro.validated(id)
+                            val intro = PackJson.read(GSON, reader, TrainerIntro::class.java).validated(id)
+                            val size = BattleIntroNetworking.writeScene(intro).length
+                            if (size > BattleIntroPayload.MAX_SCENE) {
+                                CobblemonTrainers.LOGGER.error(
+                                    "Intro {} is too large to send ({} characters, at most {}): split or trim its layers. Trainers naming it open their battle without a screen.",
+                                    id, size, BattleIntroPayload.MAX_SCENE
+                                )
+                            } else {
+                                intros[id] = intro
+                            }
                         }
                     }
                 } catch (e: Exception) {
