@@ -85,7 +85,8 @@ object TrainerBattleRange {
         gone.forEach { battle ->
             val notice = CobblemonTrainers.lang("chat.too_far").withStyle(ChatFormatting.GRAY)
             players(battle).forEach { it.sendSystemMessage(notice) }
-            battle.stop()
+            // Guarded: this is the server tick, and `stop()` runs every mod's end handlers.
+            TrainerBattleEventHandler.stopGuarded(battle)
         }
     }
 

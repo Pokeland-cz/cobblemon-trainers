@@ -20,6 +20,7 @@ import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import matheo1712.cobbletrainers.trainers.TrainerRewards
 import net.minecraft.ChatFormatting
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.TickTask
 import net.minecraft.world.entity.Entity
 
 /**
@@ -91,7 +92,13 @@ object TrainerBattleEventHandler {
         // Pokémon, so a trainer battle has to be measured here. See TrainerBattleRange.
         TrainerBattleRange.watch(battle, npc)
         // Taken now, before the first turn can Mega Evolve anyone. See TrainerBattleForms.
-        val forms = TrainerBattleForms.snapshot(npc)
+        // Guarded like the restore below: it runs other mods' feature code, and a throw here
+        // would skip the end handler entirely - the theme looping on, the called trainer never
+        // sent home. No snapshot only costs the restore.
+        val forms = runCatching { TrainerBattleForms.snapshot(npc) }.getOrElse {
+            CobblemonTrainers.LOGGER.error("Failed to snapshot the forms of trainer {}", trainerId, it)
+            null
+        }
         // Cobblemon has no "battle over" event - see the class docs - so everything that has to
         // happen whichever way a battle ends hangs off this one handler.
         battle.onEndHandlers.add { ended ->
@@ -108,7 +115,7 @@ object TrainerBattleEventHandler {
             // music and the range, and guarded: restoring runs other mods' feature code (Mega
             // Showdown's among them), and a throw here used to skip everything below - the theme
             // looping on, the called trainer never sent home - and reach Cobblemon's `end()`.
-            runCatching { TrainerBattleForms.restore(forms) }.onFailure {
+            if (forms != null) runCatching { TrainerBattleForms.restore(forms) }.onFailure {
                 CobblemonTrainers.LOGGER.error("Failed to restore the forms of trainer {}", trainerId, it)
             }
             // A trainer who came when called leaves once they are done, win or lose. The delay
@@ -116,11 +123,19 @@ object TrainerBattleEventHandler {
             // handlers before BATTLE_VICTORY is emitted, so the farewell box does not exist
             // yet - TrainerCalls waits on TrainerDialogue.isTalking rather than on this.
             TrainerCalls.dismissAfterBattle(npc)
-            // `vantrainers.healPlayer: after`, however the battle ended. On the next tick: the
-            // battle is still tearing down its Pokémon while these handlers run.
+            // `vantrainers.healPlayer: after`, however the battle ended. Queued, not run: the
+            // battle is still tearing down its Pokémon while these handlers run. `tell` rather
+            // than `execute` - on the server thread outside a task, `execute` runs at once,
+            // inside `closeBattle`, where a throw would leave the battle registered for good.
             if (definition.vantrainers.heal().after) {
                 ended.actors.filterIsInstance<PlayerBattleActor>().mapNotNull { it.entity }.forEach { player ->
-                    player.server.execute { player.party().heal() }
+                    val server = player.server
+                    server.tell(TickTask(server.tickCount, Runnable {
+                        if (player.hasDisconnected()) return@Runnable
+                        runCatching { player.party().heal() }.onFailure {
+                            CobblemonTrainers.LOGGER.error("Failed to heal {} after a trainer battle", player.gameProfile.name, it)
+                        }
+                    }))
                 }
             }
         }
@@ -186,7 +201,24 @@ object TrainerBattleEventHandler {
 
             val notice = CobblemonTrainers.lang("chat.trainer_gone").withStyle(ChatFormatting.GRAY)
             battle.players.forEach { it.sendSystemMessage(notice) }
+            stopGuarded(battle)
+        }
+    }
+
+    /**
+     * Stops a battle from one of our own hooks - a server tick, an entity's death or removal.
+     *
+     * `stop()` runs `end()`, and with it every mod's `onEndHandlers`. Cobblemon's own callers do
+     * that from inside a task or `PokemonBattle.tick`, both of which catch; ours do it from bare
+     * tick and entity code, where a single throw from someone else's handler is an "Exception
+     * ticking server" and a dead dedicated server. Logged instead: the battle may be left half
+     * closed, which is Cobblemon's to report, not ours to crash over.
+     */
+    internal fun stopGuarded(battle: PokemonBattle) {
+        try {
             battle.stop()
+        } catch (e: Exception) {
+            CobblemonTrainers.LOGGER.error("Failed to stop battle {}", battle.battleId, e)
         }
     }
 

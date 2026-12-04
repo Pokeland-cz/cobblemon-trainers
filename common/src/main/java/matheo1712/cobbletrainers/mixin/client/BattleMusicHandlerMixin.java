@@ -20,8 +20,14 @@ public abstract class BattleMusicHandlerMixin {
             Minecraft client,
             CallbackInfo ci
     ) {
-        if (ClientBattleMusic.isPlaying() && packet.getMusic() != null) {
+        if (packet.getMusic() == null) return;
+        // A trainer battle's theme wins. A phone preview does not: it is not a battle, and
+        // cancelling here left the battle that just started to world music once the phone
+        // closed. The preview gives way instead.
+        if (ClientBattleMusic.isBattleThemePlaying()) {
             ci.cancel();
+        } else {
+            ClientBattleMusic.stopPreview();
         }
     }
 }

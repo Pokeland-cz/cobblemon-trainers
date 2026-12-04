@@ -90,6 +90,7 @@ object ClientBattleMusic {
         return true
     }
 
+    @JvmStatic
     fun stopPreview() {
         if (preview) silence()
     }
@@ -97,6 +98,14 @@ object ClientBattleMusic {
     /** Java-friendly: the mixin is the only caller. */
     @JvmStatic
     fun isPlaying(): Boolean = playing != null
+
+    /**
+     * Whether the theme held is a battle's, not a phone preview's. What Cobblemon's own battle
+     * music has to yield to: a preview is not a battle, and silencing a battle's theme for it
+     * left that battle playing to world music. Java-friendly, for BattleMusicHandlerMixin.
+     */
+    @JvmStatic
+    fun isBattleThemePlaying(): Boolean = playing != null && !preview
 
     /**
      * Starts the theme, alone. Everything already playing in the music category is stopped

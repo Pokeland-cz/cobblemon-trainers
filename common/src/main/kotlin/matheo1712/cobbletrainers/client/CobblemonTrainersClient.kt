@@ -17,7 +17,10 @@ import matheo1712.cobbletrainers.network.OpenTrainerSpawnerPayload
 import matheo1712.cobbletrainers.network.TrainerSkinPayload
 import matheo1712.cobbletrainers.network.TrainerTeamPayload
 import matheo1712.cobbletrainers.CobblemonTrainers
+import com.cobblemon.mod.common.entity.npc.NPCEntity
+import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.entity.Entity
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.resources.ResourceManager
 
@@ -79,8 +82,29 @@ object CobblemonTrainersClient {
             ClientBattleMusic.clear()
         }
 
+        ClientPlatform.current.onEntityUnload(::releaseNpcSkin)
+
         Platform.current.registerReloadListener(PackType.CLIENT_RESOURCES, CobblemonTrainers.id("outfits"), OutfitReloadListener::onResourceManagerReload)
         Platform.current.registerReloadListener(PackType.CLIENT_RESOURCES, CobblemonTrainers.id("skins"), SkinReloadListener::onResourceManagerReload)
+    }
+
+    /**
+     * Frees the skin texture Cobblemon made for a trainer that has left this client's world.
+     *
+     * Cobblemon's `NPCClientDelegate` turns `NPC_PLAYER_TEXTURE` into a `DynamicTexture`
+     * registered under `cobblemon:<uuid>`, and nothing in Cobblemon ever releases it: every
+     * trainer UUID a client sees - a call, a spawner respawn or rebuild - kept its native image
+     * and its GL texture for the rest of the game, across servers. A trainer that comes back
+     * into view is a fresh client entity whose synced data registers the texture again. Only
+     * our own trainers are touched: other NPCs are another mod's to manage. The battle phone's
+     * preview entity never joins a level and frees its own, see BattlePhoneScreen.
+     */
+    private fun releaseNpcSkin(entity: Entity) {
+        if (entity !is NPCEntity) return
+        if (entity.aspects.none { it.startsWith(CobblemonTrainers.TRAINER_ASPECT_PREFIX) }) return
+        ResourceLocation.tryBuild("cobblemon", entity.uuid.toString())?.let {
+            Minecraft.getInstance().textureManager.release(it)
+        }
     }
 
     /**

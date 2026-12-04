@@ -337,11 +337,13 @@ Points à ne pas redécouvrir :
   finit.
 - **Un client sans le mod n'entend rien** (`ServerPlayNetworking.canSend`), et c'est la réponse
   supportée : le mod est requis des deux côtés, comme pour les deux écrans.
-- **Ne pas passer par le `BattleMusicPacket` de Cobblemon.** Il existe, avec tout ce qu'il faut
-  autour - `BattleMusicController`, une instance qui boucle et se fond, la mise en pause des
-  catégories *Ambient*, *Music* et *Records* - mais **Cobblemon ne l'envoie nulle part** : il
-  n'est référencé que par sa propre table d'enregistrement réseau. Branché dessus, le mod n'a
-  plus eu de musique du tout. Du code mort qui compile n'est pas du code qui marche.
+- **Ne pas passer par le `BattleMusicPacket` de Cobblemon pour nos thèmes.** En 1.7.3 il
+  n'était envoyé nulle part, et branché dessus le mod n'avait plus de musique du tout. Cobblemon
+  1.8 l'envoie, lui (`PlayerBattleActor`, `InitializeInstruction`, spectateurs), pour **sa**
+  musique de combat : `client.BattleMusicHandlerMixin` l'annule tant que `ClientBattleMusic`
+  tient un thème **de combat** (`isBattleThemePlaying`). Un aperçu du Battle Phone n'en est pas
+  un : il s'efface devant le paquet au lieu de le faire annuler - l'annuler laissait le combat
+  qui venait de s'ouvrir sur la musique du monde une fois le téléphone fermé.
 - **`sounds.json` n'a pas de champ `category`.** La catégorie est choisie à la construction de
   l'instance, ici `SoundSource.MUSIC` (curseur *Musique* du joueur).
 - **`VOLUME` est volontairement bien en dessous de 1.** Une piste de combat tourne plusieurs
@@ -934,10 +936,17 @@ apparaître un dresseur de lui-même : il y a le bloc, la commande, et cet appel
 
 Points à ne pas redécouvrir :
 
-- **C'est le lieu nommé qui est l'interrupteur, pas la présence du bloc.** Il n'existe pas de
-  champ `callable` à côté : nommer un lieu, c'est déclarer qu'on vient quand on est appelé, et
-  deux réglages disant la même chose finiraient par se contredire. `TrainerLocation.isEmpty` est
-  ce qui tranche, et il ne regarde que les conditions.
+- **C'est `notCallable` qui est l'interrupteur, pas le lieu.** Un dresseur listé est appelable
+  partout par défaut (`TrainerDefinition.callable`) ; `notCallable: true` le retire de l'appel, et
+  le bloc `location` ne fait que restreindre **où** l'appel est accepté. La règle complète est
+  dans `docs/SPAWNING.md`.
+- **Une demande d'appel par joueur toutes les deux secondes** (`CALL_COOLDOWN_TICKS`), refusées
+  comprises, et c'est testé avant tout le reste. Une demande coûte un balayage de zone et une
+  recherche de place, une demande acceptée une équipe construite et un dresseur renvoyé chez lui :
+  appeler deux fois le même est refusé en `busy`, mais en alterner deux ne l'était par rien, donc
+  un client pouvait reconstruire des dresseurs au rythme des paquets. Le Battle Phone a de même un
+  cooldown d'objet à l'ouverture (le listing est reconstruit à chaque fois), et `teamOf` est mis en
+  cache par dresseur et par `TrainerRegistry.generation`.
 - **Un `label` seul est valide, et affiché.** Dire où l'on est et venir quand on appelle sont
   deux choses différentes : un champion pointe son arène sans s'en éloigner. D'où l'ordre dans
   `TrainerPlace.describe`, qui lit le `label` **avant** de tester `isEmpty` - inverser les deux
@@ -1240,6 +1249,13 @@ Points à ne pas redécouvrir sur `texture` :
   `TrainerTextures` lit donc le classpath (assets du mod et de tout ce que Fabric a chargé),
   puis les packs de `mods/` via `ModsFolderPackSource.readResource`. Un pack rangé dans
   `resourcepacks/` ou `datapacks/` est hors de portée, et c'est irréductible.
+- **La texture que Cobblemon crée pour un PNJ est libérée par nous.** `NPCClientDelegate` fait de
+  `NPC_PLAYER_TEXTURE` une `DynamicTexture` enregistrée sous `cobblemon:<uuid>`, et rien dans
+  Cobblemon ne la libère jamais : chaque UUID de dresseur vu par un client - un appel, une
+  réapparition, une reconstruction de bloc - gardait son image native et sa texture GL toute la
+  session. `CobblemonTrainersClient.releaseNpcSkin` la libère quand l'entité quitte le monde du
+  client (`onEntityUnload` de la plateforme client), pour nos dresseurs seulement ; un dresseur
+  qui revient est une entité neuve dont les données synchronisées la réenregistrent.
 - **Le gabarit vient du JSON** (`skin.model`, `default` ou `slim`) : contrairement à un profil
   Mojang, une image seule ne dit pas sur quel rig la dessiner.
 - Le mod livre `assets/cobblemon-trainers/textures/trainers/example.png` pour que la voie soit
@@ -1830,6 +1846,17 @@ Points à ne pas redécouvrir :
   remplacé ; `PlayerBattleActor.entity` refait la recherche par UUID à chaque appel.
 - **Les combats sont arrêtés hors de l'itération** : `stop()` déclenche les `onEndHandlers`,
   dont l'un revient effacer l'entrée de la map qu'on est en train de parcourir.
+- **Tout `stop()` et tout `openBattle` lancés depuis nos hooks passent par un `try/catch`**
+  (`TrainerBattleEventHandler.stopGuarded`, `TrainerBattleIntro.openGuarded`). Ils exécutent les
+  `onEndHandlers` et les abonnés `BATTLE_STARTED_*` de tous les mods ; Cobblemon les appelle
+  depuis une tâche ou depuis `PokemonBattle.tick`, qui attrapent, nous depuis le tick serveur ou
+  la mort d'une entité, où une seule exception d'un autre mod arrêtait le serveur dédié. Même
+  raison pour la photo des formes (`TrainerBattleForms.snapshot`), gardée **avant** que notre
+  `onEndHandler` soit posé.
+- **Le soin `after` est mis en file avec `server.tell`, pas `execute`.** Sur le thread serveur
+  hors tâche, `execute` exécute tout de suite - donc à l'intérieur de `closeBattle`, avant que le
+  combat quitte le registre, et une exception là laissait le joueur enfermé dans un combat
+  fantôme jusqu'à sa reconnexion.
 
 ### Livrer un pack
 

@@ -1,11 +1,13 @@
 package matheo1712.cobbletrainers.fabric
 
 import matheo1712.cobbletrainers.client.platform.TrainerClientPlatform
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.client.Minecraft
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.world.entity.Entity
 
 class FabricTrainerClientPlatform : TrainerClientPlatform {
     override fun onClientTick(handler: (Minecraft) -> Unit) {
@@ -13,6 +15,9 @@ class FabricTrainerClientPlatform : TrainerClientPlatform {
     }
     override fun onDisconnect(handler: () -> Unit) {
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> handler() }
+    }
+    override fun onEntityUnload(handler: (Entity) -> Unit) {
+        ClientEntityEvents.ENTITY_UNLOAD.register { entity, _ -> handler(entity) }
     }
     override fun <T : CustomPacketPayload> receive(type: CustomPacketPayload.Type<T>, handler: (T, Minecraft) -> Unit) {
         ClientPlayNetworking.registerGlobalReceiver(type) { payload, context -> handler(payload, context.client()) }

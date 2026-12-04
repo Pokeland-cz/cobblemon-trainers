@@ -188,7 +188,22 @@ object BattlePhoneNetworking {
      * `create()` turns it into the aspect set the client needs to draw the right model. One
      * bad entry costs its slot, not the whole team.
      */
-    fun teamOf(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> =
+    fun teamOf(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> {
+        // Built once per trainer and per reload: a whole team through the parser and `create()`
+        // is the dearest thing a client can ask of this screen, and it asks again every time a
+        // fiche is opened. The generation is what a `/reload` changes, so nothing goes stale.
+        if (teamCacheGeneration != TrainerRegistry.generation) {
+            teamCache.clear()
+            teamCacheGeneration = TrainerRegistry.generation
+        }
+        return teamCache.getOrPut(trainerId) { buildTeam(definition, trainerId) }
+    }
+
+    /** Server thread only, like every caller of [teamOf]. */
+    private val teamCache = HashMap<ResourceLocation, List<TrainerTeamMember>>()
+    private var teamCacheGeneration = -1
+
+    private fun buildTeam(definition: TrainerDefinition, trainerId: ResourceLocation): List<TrainerTeamMember> =
         ShowdownTeamParser.parse(definition.team).mapNotNull { properties ->
             if (properties.level == null) properties.level = definition.battle.level
             try {

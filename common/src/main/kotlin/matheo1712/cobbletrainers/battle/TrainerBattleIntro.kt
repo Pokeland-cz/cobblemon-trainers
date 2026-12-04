@@ -173,7 +173,7 @@ object TrainerBattleIntro {
             if (taken != null) {
                 TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
                 entry.player.sendSystemMessage(taken.withStyle(ChatFormatting.GRAY))
-            } else if (!TrainerBattleInteraction.openBattle(entry.npc, entry.player, entry.definition)) {
+            } else if (!openGuarded(entry)) {
                 // Refused by Cobblemon - a wiped trainer party, a cancelled pre-start event - and
                 // its errors already said why. No battle means no `onEndHandlers` to take the theme
                 // back, so it is taken back here.
@@ -181,6 +181,25 @@ object TrainerBattleIntro {
             }
         }
     }
+
+    /**
+     * Opens the battle the wait was for, from the server tick.
+     *
+     * Opening runs every mod's BATTLE_STARTED_PRE/POST subscribers and Showdown's start, and
+     * nothing between here and the tick catches: one throw would take the server down. A throw
+     * after the battle got registered still leaves a battle, so the answer is whether the player
+     * ended up in one - which keeps the theme of a battle that did open.
+     */
+    private fun openGuarded(entry: Pending): Boolean =
+        try {
+            TrainerBattleInteraction.openBattle(entry.npc, entry.player, entry.definition)
+        } catch (e: Exception) {
+            CobblemonTrainers.LOGGER.error(
+                "Failed to open the battle of {} against trainer {}",
+                entry.player.gameProfile.name, entry.npc.uuid, e
+            )
+            entry.player.isInBattle()
+        }
 
     private fun fleeDistanceSqr(): Double {
         val reach = Cobblemon.config.defaultFleeDistance.toDouble()

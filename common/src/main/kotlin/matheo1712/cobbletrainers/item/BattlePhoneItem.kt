@@ -31,9 +31,19 @@ class BattlePhoneItem(properties: Properties, val color: String) : Item(properti
 
         // The screen is opened by the packet the server sends back, never here: the client has
         // no trainer registry and no progress data of its own.
-        if (player is ServerPlayer) BattlePhoneNetworking.openScreen(player, color)
+        if (player is ServerPlayer) {
+            BattlePhoneNetworking.openScreen(player, color)
+            // Each open rebuilds and sends the whole listing - every requirement evaluated, every
+            // reward resolved - so a client is not allowed to ask for it at packet rate. Vanilla
+            // refuses `use` itself while the item cools down, server side.
+            player.cooldowns.addCooldown(this, OPEN_COOLDOWN_TICKS)
+        }
 
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
+    }
+
+    private companion object {
+        const val OPEN_COOLDOWN_TICKS = 10
     }
 
     override fun appendHoverText(

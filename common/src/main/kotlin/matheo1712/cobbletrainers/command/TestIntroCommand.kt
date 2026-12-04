@@ -30,7 +30,8 @@ object TestIntroCommand {
     private fun execute(context: CommandContext<CommandSourceStack>, count: Int = -1, level: Int = 50): Int {
         val player = context.source.playerOrException
         val input = ResourceLocationArgument.getId(context, "intro")
-        val id = if (input.namespace == "minecraft") TrainerIntros.idOf(input.path)!! else input
+        val id = (if (input.namespace == "minecraft") TrainerIntros.idOf(input.path) else input)
+            ?: throw error("unknown").create()
         val scene = TrainerIntros.get(id) ?: throw error("unknown").create()
         if (player.isInBattle() || TrainerBattleIntro.isPending(player)) throw error("busy").create()
         if (!BattleIntroNetworking.canOpen(player)) throw error("client_required").create()

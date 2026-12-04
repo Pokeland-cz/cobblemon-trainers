@@ -33,9 +33,9 @@ import kotlin.math.sin
  * Summoning a trainer from the battle phone, and everything that follows from it.
  *
  * The mod never spawns a trainer on its own: one stands where an operator placed it - a
- * command or a trainer spawner block - or it comes because a player asked for it here. That
- * asking is what a [TrainerLocation] block opens up, and a trainer without one is never
- * callable at all.
+ * command or a trainer spawner block - or it comes because a player asked for it here. Any
+ * listed trainer may be asked for unless it sets `notCallable`; a [TrainerLocation] block only
+ * narrows where the asking is accepted.
  *
  * What a call costs a player is being in the right place, nothing else. What it is worth is
  * bounded instead: **one called trainer per player at a time**, and no second copy of the same
@@ -92,17 +92,32 @@ object TrainerCalls {
      */
     private val pendingOrphans = mutableListOf<NPCEntity>()
 
+    /**
+     * Server tick of each player's last call request, accepted or not.
+     *
+     * Every request costs a scan of the area, a spot search and - once accepted - a whole team
+     * built and a trainer sent home. Calling the same trainer twice is refused as `busy`, but
+     * alternating two of them was not refused by anything, so a client could despawn and
+     * rebuild trainers at packet rate. One request per [CALL_COOLDOWN_TICKS] is far above what
+     * a hand on a button does.
+     */
+    private val lastRequest = mutableMapOf<UUID, Int>()
+
     private val LOGGER = CobblemonTrainers.LOGGER
 
     fun register() {
         Platform.current.onServerTick { server -> tick(server) }
         Platform.current.onLivingDeath { entity, _ -> onDeath(entity) }
         Platform.current.onEntityLoad { entity, _ -> queueOrphan(entity) }
-        Platform.current.onDisconnect { player -> sendHome(player.uuid) }
+        Platform.current.onDisconnect { player ->
+            sendHome(player.uuid)
+            lastRequest.remove(player.uuid)
+        }
         Platform.current.onServerStopped {
             calls.clear()
             sulking.clear()
             pendingOrphans.clear()
+            lastRequest.clear()
         }
     }
 
@@ -113,8 +128,18 @@ object TrainerCalls {
      * from a broken one.
      */
     fun call(player: ServerPlayer, trainerId: ResourceLocation) {
-        // Callability is the location block naming a *place*, never merely existing: a block
-        // holding only a label says where the trainer is without offering to fetch them.
+        // Before anything that touches the world: the point is to bound what a client can make
+        // the server do, refused requests included. See lastRequest.
+        val now = player.server.tickCount
+        val last = lastRequest[player.uuid]
+        if (last != null && now - last in 0 until CALL_COOLDOWN_TICKS) {
+            deny(player, CobblemonTrainers.lang("chat.call.cooldown"))
+            return
+        }
+        lastRequest[player.uuid] = now
+
+        // Callability is the trainer's `notCallable` switch, checked below once the trainer is
+        // known to this player.
         val definition = TrainerRegistry.get(trainerId)
             ?.takeIf { it.progress.listed && !TrainerLock.isHiddenFrom(player, trainerId, it) }
         if (definition == null) {
@@ -658,4 +683,7 @@ object TrainerCalls {
     private const val SULK_TICKS = 5 * 60 * TICKS_PER_SECOND
 
     private const val CHECK_INTERVAL_TICKS = 20L
+
+    /** Minimum gap between two call requests of one player. See lastRequest. */
+    private const val CALL_COOLDOWN_TICKS = 2 * TICKS_PER_SECOND.toInt()
 }

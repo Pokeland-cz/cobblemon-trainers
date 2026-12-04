@@ -2,12 +2,15 @@ package matheo1712.cobbletrainers.client.platform
 
 import net.minecraft.client.Minecraft
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.world.entity.Entity
 import java.util.ServiceLoader
 
 /** Kept separate from the common service so a dedicated server never loads client classes. */
 interface TrainerClientPlatform {
     fun onClientTick(handler: (Minecraft) -> Unit)
     fun onDisconnect(handler: () -> Unit)
+    /** An entity leaving the client's level, on the client thread. */
+    fun onEntityUnload(handler: (Entity) -> Unit)
     /** Implementations must invoke the handler on the client thread. */
     fun <T : CustomPacketPayload> receive(type: CustomPacketPayload.Type<T>, handler: (T, Minecraft) -> Unit)
     fun canSend(type: CustomPacketPayload.Type<*>): Boolean

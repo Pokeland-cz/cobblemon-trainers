@@ -5,6 +5,8 @@ import matheo1712.cobbletrainers.client.platform.TrainerClientPlatform
 import matheo1712.cobbletrainers.platform.Platform
 import net.minecraft.client.Minecraft
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.world.entity.Entity
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent
 import net.neoforged.bus.api.IEventBus
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
@@ -26,6 +28,11 @@ class NeoForgeTrainerClientPlatform : TrainerClientPlatform {
     }
     override fun onDisconnect(handler: () -> Unit) {
         NeoForge.EVENT_BUS.addListener { _: ClientPlayerNetworkEvent.LoggingOut -> handler() }
+    }
+    override fun onEntityUnload(handler: (Entity) -> Unit) {
+        NeoForge.EVENT_BUS.addListener { event: EntityLeaveLevelEvent ->
+            if (event.level.isClientSide) handler(event.entity)
+        }
     }
     override fun <T : CustomPacketPayload> receive(type: CustomPacketPayload.Type<T>, handler: (T, Minecraft) -> Unit) {
         @Suppress("UNCHECKED_CAST")
