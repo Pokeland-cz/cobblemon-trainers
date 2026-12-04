@@ -152,7 +152,7 @@ object TrainerCalls {
         // Refused rather than silently orphaning the previous one: dismiss() rightly refuses to
         // remove a trainer mid-battle, so overwriting the record here would leave an entity
         // nothing tracks any more - and it would never be sent home.
-        calls[player.uuid]?.takeIf { it.entity.battleIds.isNotEmpty() }?.let {
+        calls[player.uuid]?.takeIf { inBattle(it.entity) }?.let {
             deny(player, CobblemonTrainers.lang("chat.call.in_battle"))
             return
         }
@@ -221,10 +221,18 @@ object TrainerCalls {
         call.dismissAt = npc.level().gameTime + DISMISS_DELAY_TICKS
     }
 
+    /**
+     * Whether this trainer is in a battle that is still open. Asked of the registry rather than
+     * of `battleIds`: Cobblemon leaves a closed battle's id there for a few seconds, which used to
+     * turn down a player calling someone else right after winning, as if they were still fighting.
+     */
+    private fun inBattle(npc: NPCEntity): Boolean =
+        npc.battleIds.any { BattleRegistry.getBattle(it) != null }
+
     /** Sends a player's called trainer home, if they have one and it is not mid-battle. */
     private fun dismiss(playerId: UUID) {
         val call = calls[playerId] ?: return
-        if (call.entity.battleIds.isNotEmpty()) return
+        if (inBattle(call.entity)) return
 
         calls.remove(playerId)
         if (!call.entity.isRemoved) call.entity.discard()
