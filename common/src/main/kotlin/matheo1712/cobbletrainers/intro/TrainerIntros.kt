@@ -3,6 +3,7 @@ package matheo1712.cobbletrainers.intro
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import matheo1712.cobbletrainers.CobblemonTrainers
+import matheo1712.cobbletrainers.trainers.PackJson
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
 
@@ -55,7 +56,7 @@ object TrainerIntros {
                 try {
                     resource.open().use { stream ->
                         stream.bufferedReader().use { reader ->
-                            val intro = GSON.fromJson(reader, TrainerIntro::class.java)
+                            val intro = PackJson.read(GSON, reader, TrainerIntro::class.java)
                             intros[id] = intro.validated(id)
                         }
                     }

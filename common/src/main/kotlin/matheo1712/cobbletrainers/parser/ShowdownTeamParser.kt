@@ -62,6 +62,8 @@ object ShowdownTeamParser {
         "spe" to "speed",
         "speed" to "speed"
     )
+    private val PERFECT_IVS: Map<String, Int> = STAT_NAMES.values.distinct().associateWith { 31 }
+    private val MOVE_TYPE_SUFFIX = Regex("""\s*\[[^\]]*]\s*$""")
     private val ASPECT_SEPARATOR = Regex("""[,\s]+""")
     private val DIACRITICS = Regex("""\p{M}+""")
     private val NON_ALPHANUMERIC = Regex("""[^a-z0-9]+""")
@@ -213,6 +215,10 @@ object ShowdownTeamParser {
         }
 
         val moves = mutableListOf<String>()
+        // Showdown leaves out every IV at 31 - an export without an `IVs:` line is six perfect
+        // IVs. Cobblemon reads a missing IV as "roll one", so a pasted competitive set used to
+        // come out with random IVs, rolled again at every spawn. The line only lowers these.
+        val ivs = PERFECT_IVS.toMutableMap()
         val aspects = mutableListOf<String>()
         val fallbackItems = mutableListOf<String>()
 
@@ -252,13 +258,15 @@ object ShowdownTeamParser {
                     appendStats(builder, line.substringAfter(':'), "ev")
 
                 line.startsWith("IVs:", ignoreCase = true) ->
-                    appendStats(builder, line.substringAfter(':'), "iv")
+                    ivs += readStats(line.substringAfter(':'))
 
                 line.endsWith("Nature", ignoreCase = true) ->
                     builder.append(" nature=${normalizeName(line.dropLast("Nature".length))}")
 
                 line.startsWith("-") -> {
-                    val rawMove = line.removePrefix("-").trim()
+                    // `Hidden Power [Fire]` is how Showdown writes the typed variant; Cobblemon
+                    // knows the move as `hiddenpower` and derives its type from the IVs.
+                    val rawMove = line.removePrefix("-").trim().replace(MOVE_TYPE_SUFFIX, "")
                     val move = normalizeName(rawMove)
                     when {
                         move.isEmpty() -> Unit
@@ -270,6 +278,8 @@ object ShowdownTeamParser {
                 }
             }
         }
+
+        ivs.forEach { (stat, value) -> builder.append(" ${stat}_iv=$value") }
 
         for (aspect in aspects.distinct()) {
             appendAspect(builder, aspect)
@@ -447,6 +457,12 @@ object ShowdownTeamParser {
      * ` special_attack_ev=252 special_defence_ev=4 speed_ev=252`.
      */
     private fun appendStats(builder: StringBuilder, statsString: String, suffix: String) {
+        readStats(statsString).forEach { (statName, value) -> builder.append(" ${statName}_$suffix=$value") }
+    }
+
+    /** "252 SpA / 4 SpD" as Cobblemon stat names and values, unknown stats warned about and left out. */
+    private fun readStats(statsString: String): Map<String, Int> {
+        val stats = linkedMapOf<String, Int>()
         for (part in statsString.split("/")) {
             val tokens = part.trim().split(Regex("\\s+"))
             if (tokens.size < 2) continue
@@ -458,7 +474,8 @@ object ShowdownTeamParser {
                 continue
             }
 
-            builder.append(" ${statName}_$suffix=$value")
+            stats[statName] = value
         }
+        return stats
     }
 }

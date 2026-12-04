@@ -125,7 +125,7 @@ object TrainerRegistry {
         try {
             openStream().use { stream ->
                 stream.bufferedReader().use { reader ->
-                    accept(location, GSON.fromJson(reader, type))
+                    accept(location, PackJson.read(GSON, reader, type))
                 }
             }
         } catch (e: Exception) {

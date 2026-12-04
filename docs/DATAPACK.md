@@ -555,9 +555,9 @@ Lignes reconnues, en plus de la première :
 | Alpha | `Alpha: Yes` - plus grand, marque Alpha ; capacités et stats inchangées |
 | Type Tera | `Tera Type: Fairy` - voir [GIMMICKS.md](GIMMICKS.md) |
 | Genre | `Gender: M` |
-| EV / IV | `EVs: 252 SpA / 4 SpD / 252 Spe` |
+| EV / IV | `EVs: 252 SpA / 4 SpD / 252 Spe` - un IV absent vaut 31, comme sur Showdown |
 | Nature | `Timid Nature` |
-| Capacité | `- Thunderbolt` |
+| Capacité | `- Thunderbolt` - `- Hidden Power [Fire]` donne `hiddenpower`, son type venant des IV |
 
 Toute autre ligne est ignorée en silence : un export Showdown se colle sans nettoyage.
 

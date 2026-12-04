@@ -42,6 +42,13 @@ object TrainerSkins {
     }
 
     private val cache = ConcurrentHashMap<TrainerSkin, Optional<NPCPlayerTexture>>()
+
+    /** Bumped by [clearCache], so that a resolve started before a reload is not cached after it. */
+    @Volatile
+    private var cacheGeneration = 0
+
+    /** A stalled download must give its worker back: there are only two. */
+    private const val DOWNLOAD_TIMEOUT_MS = 10_000
     private val DEFAULT_TEXTURE = CobblemonTrainers.id("textures/trainers/default.png")
 
     /**
@@ -64,7 +71,18 @@ object TrainerSkins {
 
         WORKERS.execute {
             val texture = try {
-                cache.computeIfAbsent(skin) { Optional.ofNullable(resolve(server, it)) }.orElse(null)
+                // Resolved outside the map, not in `computeIfAbsent`: that holds the bucket's lock
+                // for as long as the download takes, and `clearCache` on the server thread would
+                // queue behind a slow Mojang answer. Two workers asking for the same skin at once
+                // both resolve it, which costs a request and nothing else.
+                cache[skin]?.orElse(null) ?: run {
+                    val generation = cacheGeneration
+                    val resolved = Optional.ofNullable(resolve(server, skin))
+                    // A `/reload` that cleared the cache while this was downloading may have
+                    // changed the image behind the name: the answer is used once, not kept.
+                    if (generation == cacheGeneration) cache.putIfAbsent(skin, resolved)
+                    resolved.orElse(null)
+                }
             } catch (e: Exception) {
                 LOGGER.warn("Failed to resolve skin '{}': {}", skin.value, e.message)
                 defaultTexture()
@@ -75,6 +93,7 @@ object TrainerSkins {
 
     /** Forgets every resolved skin, so the next request reads the packs again. */
     fun clearCache() {
+        cacheGeneration++
         cache.clear()
     }
 
@@ -211,7 +230,11 @@ object TrainerSkins {
                 return null
             }
             val model = NPCPlayerModelType.valueOf((skin.getMetadata("model") ?: "default").uppercase())
-            val bytes = URI(skin.url).toURL().openStream().use { it.readBytes() }
+            val connection = URI(skin.url).toURL().openConnection().apply {
+                connectTimeout = DOWNLOAD_TIMEOUT_MS
+                readTimeout = DOWNLOAD_TIMEOUT_MS
+            }
+            val bytes = connection.getInputStream().use { it.readBytes() }
             NPCPlayerTexture(bytes, model)
         } catch (e: Exception) {
             LOGGER.warn("Failed to download the texture from Mojang: {}", e.message)

@@ -62,7 +62,15 @@ object TrainerLock {
             val pool = TrainerRegistry.listedIds(victories.pack, category) - trainerId
             val count = victories.count?.takeIf { it.isJsonPrimitive }?.asString
             val required = when {
-                count.equals("all", ignoreCase = true) -> pool.size
+                // "All of nothing" would be met by everyone. An empty pool is a mistyped pack or
+                // category - or one whose only listed trainer is the one asking - and an ID nobody
+                // provides counts as unmet everywhere else in this file.
+                count.equals("all", ignoreCase = true) -> pool.size.coerceAtLeast(1).also {
+                    if (pool.isEmpty()) CobblemonTrainers.LOGGER.warn(
+                        "Trainer {} requires victories over 'all' of an empty pool (pack {}, category {})",
+                        trainerId, victories.pack, victories.category
+                    )
+                }
                 count == null -> 1
                 count.toIntOrNull() != null && count.toInt() > 0 -> count.toInt()
                 else -> {

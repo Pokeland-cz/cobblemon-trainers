@@ -528,9 +528,9 @@ Lines that are recognised, on top of the first one:
 | Alpha | `Alpha: Yes` - bigger, Alpha mark; moves and stats untouched |
 | Tera type | `Tera Type: Fairy` - see [GIMMICKS.md](GIMMICKS.md) |
 | Gender | `Gender: M` |
-| EVs / IVs | `EVs: 252 SpA / 4 SpD / 252 Spe` |
+| EVs / IVs | `EVs: 252 SpA / 4 SpD / 252 Spe` - a missing IV is 31, as on Showdown |
 | Nature | `Timid Nature` |
-| Move | `- Thunderbolt` |
+| Move | `- Thunderbolt` - `- Hidden Power [Fire]` gives `hiddenpower`, its type coming from the IVs |
 
 Any other line is ignored silently: a Showdown export pastes in without cleaning up.
 
