@@ -12,6 +12,7 @@ import com.cobblemon.mod.common.client.render.models.blockbench.repository.Rende
 import com.cobblemon.mod.common.entity.PoseType
 import com.mojang.blaze3d.vertex.PoseStack
 import com.cobblemon.mod.common.client.render.models.blockbench.FloatingState
+import com.cobblemon.mod.common.client.render.models.blockbench.PosableModel
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.pokemon.RenderablePokemon
 import com.cobblemon.mod.common.util.math.fromEulerXYZDegrees
@@ -111,6 +112,18 @@ class BattleIntroScreen(private val intro: BattleIntroPayload) :
 
     /** One animation state per `pokemon` layer, posed for the model it belongs to. */
     private val states = mutableMapOf<Int, FloatingState>()
+
+    /**
+     * How each Pokémon layer framed its model, kept for the screen's lifetime. Measuring is a
+     * whole extra pass over the geometry, and its answer only depends on what is drawn - the
+     * layer (its turn and tilt), the species and the aspects - never on the frame. A null value
+     * is a model found to have nothing to frame, remembered as such.
+     */
+    private val measured = HashMap<MeasureKey, Measured?>()
+
+    private data class MeasureKey(val layer: Int, val species: ResourceLocation, val aspects: Set<String>)
+
+    private class Measured(val centerX: Float, val centerY: Float, val extent: Float)
 
     private val previewPlaceholder: RenderablePokemon? by lazy {
         if (intro.preview) PokemonSpecies.getByIdentifier(ResourceLocation.fromNamespaceAndPath("cobblemon", "dewott"))
@@ -363,32 +376,37 @@ class BattleIntroScreen(private val intro: BattleIntroPayload) :
         val headRotO = entity.yHeadRotO
         val named = entity.isCustomNameVisible
 
-        entity.yBodyRot = FACING + yaw
-        entity.yRot = FACING + yaw
-        entity.xRot = 0f
-        entity.yHeadRot = entity.yRot
-        entity.yHeadRotO = entity.yRot
-        entity.isCustomNameVisible = false
+        // Put back in a finally: a model that throws mid-draw would otherwise leave the trainer
+        // in the world facing the camera's way, nameless, and every later layer tinted.
+        try {
+            entity.yBodyRot = FACING + yaw
+            entity.yRot = FACING + yaw
+            entity.xRot = 0f
+            entity.yHeadRot = entity.yRot
+            entity.yHeadRotO = entity.yRot
+            entity.isCustomNameVisible = false
 
-        guiGraphics.setColor(1f, 1f, 1f, alpha)
-        InventoryScreen.renderEntityInInventory(
-            guiGraphics,
-            x,
-            y,
-            scale,
-            Vector3f(0f, entity.bbHeight / 2f, 0f),
-            rotation,
-            camera,
-            entity
-        )
-        guiGraphics.setColor(1f, 1f, 1f, 1f)
+            guiGraphics.setColor(1f, 1f, 1f, alpha)
+            InventoryScreen.renderEntityInInventory(
+                guiGraphics,
+                x,
+                y,
+                scale,
+                Vector3f(0f, entity.bbHeight / 2f, 0f),
+                rotation,
+                camera,
+                entity
+            )
+        } finally {
+            guiGraphics.setColor(1f, 1f, 1f, 1f)
 
-        entity.yBodyRot = bodyRot
-        entity.yRot = yRot
-        entity.xRot = xRot
-        entity.yHeadRot = headRot
-        entity.yHeadRotO = headRotO
-        entity.isCustomNameVisible = named
+            entity.yBodyRot = bodyRot
+            entity.yRot = yRot
+            entity.xRot = xRot
+            entity.yHeadRot = headRot
+            entity.yHeadRotO = headRotO
+            entity.isCustomNameVisible = named
+        }
     }
 
     private fun text(guiGraphics: GuiGraphics, layer: IntroLayer, x: Float, y: Float, scale: Float, alpha: Float) {
@@ -546,22 +564,14 @@ class BattleIntroScreen(private val intro: BattleIntroPayload) :
         state.currentModel = model
         state.setPoseToFirstSuitable(PoseType.PROFILE)
         state.updatePartialTicks(partialTick)
-        val bounds = IntroPokemonBounds()
-        val measuringPose = PoseStack()
-        measuringPose.scale(1f, 1f, -1f)
-        measuringPose.mulPose(rotation)
-        val context = RenderContext()
-        context.put(RenderContext.RENDER_STATE, RenderContext.RenderState.PROFILE)
-        context.put(RenderContext.POSABLE_STATE, state)
-        context.put(RenderContext.DO_QUIRKS, false)
-        model.context = context
-        try {
-            model.applyAnimations(null, state, 0f, 0f, 0f, 0f, 0f)
-            model.rootPart.render(context, measuringPose, bounds, 0, 0, -1)
-        } finally {
-            model.setDefault()
-        }
-        if (!bounds.extent.isFinite() || bounds.extent <= 0f) return
+        val key = MeasureKey(index, member.species.resourceIdentifier, member.aspects)
+        val bounds = (if (key in measured) measured[key] else {
+            measure(model, state, rotation).also {
+                // The aspects are copied into the stored key: a party Pokémon's set is not ours,
+                // and a key that changes under the map is one it can no longer find.
+                measured[key.copy(aspects = HashSet(member.aspects))] = it
+            }
+        }) ?: return
         val modelScale = tall / bounds.extent
 
         val pose = guiGraphics.pose()
@@ -580,6 +590,30 @@ class BattleIntroScreen(private val intro: BattleIntroPayload) :
         )
         guiGraphics.setColor(1f, 1f, 1f, 1f)
         pose.popPose()
+    }
+
+    /**
+     * Frames a Pokémon model by walking its geometry once, posed and turned as it will be drawn.
+     * Null for a model with nothing to frame.
+     */
+    private fun measure(model: PosableModel, state: FloatingState, rotation: Quaternionf): Measured? {
+        val bounds = IntroPokemonBounds()
+        val measuringPose = PoseStack()
+        measuringPose.scale(1f, 1f, -1f)
+        measuringPose.mulPose(rotation)
+        val context = RenderContext()
+        context.put(RenderContext.RENDER_STATE, RenderContext.RenderState.PROFILE)
+        context.put(RenderContext.POSABLE_STATE, state)
+        context.put(RenderContext.DO_QUIRKS, false)
+        model.context = context
+        try {
+            model.applyAnimations(null, state, 0f, 0f, 0f, 0f, 0f)
+            model.rootPart.render(context, measuringPose, bounds, 0, 0, -1)
+        } finally {
+            model.setDefault()
+        }
+        if (!bounds.extent.isFinite() || bounds.extent <= 0f) return null
+        return Measured(bounds.centerX, bounds.centerY, bounds.extent)
     }
 
     /////////////////////////////////////

@@ -103,15 +103,23 @@ object TrainerSkinCache {
 
         if (payload.texture.isEmpty()) return Skin(null, slim, 64, 64, null)
 
+        // The image is native memory: until the texture manager holds it, a failure is ours to
+        // free. Whichever of the two got built is closed - a texture closes its own image.
+        var image: NativeImage? = null
+        var texture: DynamicTexture? = null
         return try {
-            val image = NativeImage.read(payload.texture)
+            val read = NativeImage.read(payload.texture).also { image = it }
             val location = textureLocation(payload.trainerId)
             // register() replaces whatever sat under that location, so a reloaded skin simply
             // takes the place of the previous one.
-            Minecraft.getInstance().textureManager.register(location, DynamicTexture(image))
-            Skin(location, slim, image.width, image.height, payload.texture.copyOf(), owned = true)
+            val built = DynamicTexture(read).also { texture = it }
+            Minecraft.getInstance().textureManager.register(location, built)
+            image = null
+            texture = null
+            Skin(location, slim, read.width, read.height, payload.texture.copyOf(), owned = true)
         } catch (e: Exception) {
             CobblemonTrainers.LOGGER.warn("Unreadable skin for trainer {}: {}", payload.trainerId, e.message)
+            texture?.close() ?: image?.close()
             Skin(null, slim, 64, 64, null)
         }
     }

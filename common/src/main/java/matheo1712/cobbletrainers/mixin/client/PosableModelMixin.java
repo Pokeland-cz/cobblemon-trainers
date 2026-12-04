@@ -26,8 +26,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * still at the root of the model, the bones still hold the pose that was drawn, and the entity
  * is in the render context that was passed in.
  * <p>
- * The target is a Cobblemon method taking only Cobblemon and Blaze3D types, neither of which
- * Loom remaps, so the descriptor below reads the same in a development run and in a built jar.
+ * The target is a Cobblemon method, but its descriptor is still remapped: {@code PoseStack} and
+ * {@code VertexConsumer} are obfuscated Minecraft classes ({@code class_4587},
+ * {@code class_4588}), unlike {@code RenderSystem} and the rest of Blaze3D. Loom rewrites the
+ * descriptor below at build time; checked in the built jar, it matches the method in
+ * Cobblemon's own jar exactly - check again after touching it.
  * Every {@code PosableModel} in the game passes through here, Pokémon included, hence the
  * instance check before anything else happens.
  */

@@ -35,10 +35,16 @@ public abstract class PosableStateMixin {
         if (rig == null || !(rig.equals("slim") || rig.equals("default"))) {
             return aspects;
         }
+        // This runs every frame for every trainer, and the set nearly always already agrees:
+        // the copy is only made when there is something to rewrite.
+        String wanted = rig.equals("slim") ? "model-slim" : "model-default";
+        String other = rig.equals("slim") ? "model-default" : "model-slim";
+        if (aspects.contains(wanted) && !aspects.contains(other)) {
+            return aspects;
+        }
         Set<String> forced = new LinkedHashSet<>(aspects);
-        forced.remove("model-default");
-        forced.remove("model-slim");
-        forced.add("model-" + rig);
+        forced.remove(other);
+        forced.add(wanted);
         return forced;
     }
 }

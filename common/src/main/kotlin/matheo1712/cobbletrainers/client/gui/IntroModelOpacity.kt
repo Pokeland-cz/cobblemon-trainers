@@ -52,8 +52,12 @@ internal class IntroModelOpacity : AutoCloseable {
         graphics.flush()
         graphics.setColor(1f, 1f, 1f, 1f)
         val matrix = graphics.pose().last().pose()
-        val width = client.window.guiScaledWidth.toFloat()
-        val height = client.window.guiScaledHeight.toFloat()
+        // The framebuffer in GUI units, exactly: guiScaledWidth is rounded up, so on a window
+        // the scale does not divide the quad overshot the edge and the captured image was
+        // stretched across it, the fade sliding the background a fraction of a pixel.
+        val guiScale = client.window.guiScale
+        val width = (target.width / guiScale).toFloat()
+        val height = (target.height / guiScale).toFloat()
         RenderSystem.setShader(GameRenderer::getPositionTexShader)
         RenderSystem.setShaderTexture(0, target.colorTextureId)
         RenderSystem.disableDepthTest()

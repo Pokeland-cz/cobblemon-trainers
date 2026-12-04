@@ -14,6 +14,8 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.entity.LivingEntity
 import org.joml.Matrix4f
 import org.joml.Vector3f
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * A vanilla humanoid model kept in step with the bedrock rig Cobblemon draws a trainer with.
@@ -101,6 +103,24 @@ object TrainerRig {
                 DefaultPlayerSkin.getDefaultTexture()
         }
 
+    /**
+     * Models already walked and found without the bones. A model's tree is built once from its
+     * geometry, so the answer does not change, and an NPC on a body of its own would otherwise
+     * be walked bone by bone every frame for the same "no". Weak, because the models are
+     * Cobblemon's and are rebuilt on a resource reload.
+     */
+    private val lacking: MutableSet<PosableModel> = Collections.newSetFromMap(WeakHashMap())
+
+    /*
+     * Scratch space for [pose], reused rather than allocated every frame. Only the render thread
+     * ever poses the rig, one trainer at a time, so nothing here is shared.
+     */
+    private val walk = PoseStack()
+    private val boneMatrices: Map<String, Matrix4f> = BONES.associateWith { Matrix4f() }
+    private val found = HashSet<String>(BONES.size)
+    private val scratchMatrix = Matrix4f()
+    private val scratchVector = Vector3f()
+
     /** Bakes a vanilla model layer. Separate so that a reload can be told to do it again. */
     fun bake(layer: ModelLayerLocation): ModelPart =
         Minecraft.getInstance().entityModels.bakeLayer(layer)
@@ -108,6 +128,7 @@ object TrainerRig {
     /** Drops what was baked from the old resource pack. */
     fun clear() {
         rig = null
+        lacking.clear()
     }
 
     /**
@@ -118,17 +139,20 @@ object TrainerRig {
      * hung on guessed coordinates would be worse than none.
      */
     fun pose(model: PosableModel): Boolean {
-        val bones = readBones(model)
-        if (bones.size < BONES.size) return false
+        if (model in lacking) return false
+        if (!readBones(model)) {
+            lacking.add(model)
+            return false
+        }
 
         val rig = rig()
-        apply(rig.head, bones.getValue(BONE_HEAD))
+        apply(rig.head, boneMatrices.getValue(BONE_HEAD))
         rig.hat.copyFrom(rig.head)
-        apply(rig.body, bones.getValue(BONE_BODY), BODY_OFFSET_Y)
-        apply(rig.rightArm, bones.getValue(BONE_ARM_RIGHT))
-        apply(rig.leftArm, bones.getValue(BONE_ARM_LEFT))
-        apply(rig.rightLeg, bones.getValue(BONE_LEG_RIGHT))
-        apply(rig.leftLeg, bones.getValue(BONE_LEG_LEFT))
+        apply(rig.body, boneMatrices.getValue(BONE_BODY), BODY_OFFSET_Y)
+        apply(rig.rightArm, boneMatrices.getValue(BONE_ARM_RIGHT))
+        apply(rig.leftArm, boneMatrices.getValue(BONE_ARM_LEFT))
+        apply(rig.rightLeg, boneMatrices.getValue(BONE_LEG_RIGHT))
+        apply(rig.leftLeg, boneMatrices.getValue(BONE_LEG_LEFT))
 
         // The rig is never drawn, only read, but the armour model inherits these two through
         // copyPropertiesTo: a stale crouch would bend a chestplate on a trainer standing up.
@@ -138,30 +162,35 @@ object TrainerRig {
     }
 
     /**
-     * Every bone of [BONES], as a matrix relative to the model root.
+     * Writes every bone of [BONES] into [boneMatrices], as a matrix relative to the model root,
+     * and says whether all of them were there.
      *
      * The walk is the same one Cobblemon does when it draws: each bone's own transform, then
      * its children under it. Names come from the tree rather than from a list of paths, so a
-     * pack that re-parents an arm is followed rather than guessed at.
+     * pack that re-parents an arm is followed rather than guessed at. The stack is ours and
+     * left balanced, so it is back at identity for the next trainer.
      */
-    private fun readBones(model: PosableModel): Map<String, Matrix4f> {
-        val found = HashMap<String, Matrix4f>(BONES.size)
-        val stack = PoseStack()
+    private fun readBones(model: PosableModel): Boolean {
+        found.clear()
 
-        stack.pushPose()
-        model.rootPart.transform(stack)
-        collect(model.rootPart, stack, found)
-        stack.popPose()
+        walk.pushPose()
+        model.rootPart.transform(walk)
+        collect(model.rootPart, walk)
+        walk.popPose()
 
-        return found
+        return found.size == BONES.size
     }
 
-    private fun collect(bone: Bone, stack: PoseStack, found: MutableMap<String, Matrix4f>) {
+    private fun collect(bone: Bone, stack: PoseStack) {
         for ((name, child) in bone.children) {
             stack.pushPose()
             child.transform(stack)
-            if (name in BONES) found[name] = Matrix4f(stack.last().pose())
-            collect(child, stack, found)
+            val matrix = boneMatrices[name]
+            if (matrix != null) {
+                matrix.set(stack.last().pose())
+                found.add(name)
+            }
+            collect(child, stack)
             stack.popPose()
         }
     }
@@ -173,15 +202,15 @@ object TrainerRig {
      *   that it follows the limb rather than the world. Only [BODY_OFFSET_Y] ever uses it.
      */
     private fun apply(part: ModelPart, bone: Matrix4f, offsetY: Float = 0f) {
-        val matrix = Matrix4f(bone)
+        val matrix = scratchMatrix.set(bone)
         if (offsetY != 0f) matrix.translate(0f, offsetY / 16f, 0f)
 
-        val position = matrix.getTranslation(Vector3f())
+        val position = matrix.getTranslation(scratchVector)
         part.setPos(position.x * 16f, position.y * 16f, position.z * 16f)
 
         // normalize3x3 first: a bone an animation has scaled would otherwise hand back angles
         // read off a matrix that is not a rotation, and the part would tip over.
-        val rotation = matrix.normalize3x3().getEulerAnglesZYX(Vector3f())
+        val rotation = matrix.normalize3x3().getEulerAnglesZYX(scratchVector)
         part.setRotation(rotation.x, rotation.y, rotation.z)
 
         part.visible = true

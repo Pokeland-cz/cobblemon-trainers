@@ -18,6 +18,7 @@ import net.minecraft.world.entity.HumanoidArm
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.item.ItemStack
+import java.util.WeakHashMap
 
 /**
  * Draws what a trainer wears and holds, on top of the model Cobblemon has just finished.
@@ -80,22 +81,41 @@ object TrainerOutfitRenderer {
      */
     private const val COBBLEMON_ITEM_LOCATOR = "item"
 
+    /**
+     * What a trainer's aspects were read as, the last time they were read.
+     *
+     * Reading them means splitting strings, parsing IDs and asking the item registry, and the
+     * answer only changes when the aspects do - which, on the client, is when a sync hands the
+     * entity a whole new set. So the set itself is the key: [Parsed.aspects] is compared by
+     * identity, and a resync is a miss. Weak on the entity, so a trainer that leaves the world
+     * takes its entry with it.
+     */
+    private val parsed = WeakHashMap<NPCEntity, Parsed>()
+
+    private class Parsed(
+        val aspects: Set<String>,
+        val ours: Boolean,
+        val trinkets: List<Pair<TrainerTrinketSlot, ItemStack>>?
+    )
+
     /** Drops what was baked from the old resource pack. */
     fun clear() {
         armour.clear()
+        parsed.clear()
         TrainerRig.clear()
     }
 
     /**
-     * @param model The model Cobblemon has just drawn, with its bones still posed.
-     * @param poseStack Positioned at the root of that model, which is the trainer's feet.
+     * One pass over the aspects answers both questions - is this one of ours, and what trinkets
+     * is it wearing - and the answer is kept until the aspects change. See [parsed].
      */
-    fun render(model: PosableModel, npc: NPCEntity, poseStack: PoseStack, light: Int) {
-        // One pass over the aspects answers both questions - is this one of ours, and what
-        // trinkets is it wearing. There are a handful of them, and this runs once a frame.
+    private fun read(npc: NPCEntity): Parsed {
+        val aspects = npc.aspects
+        parsed[npc]?.let { if (it.aspects === aspects) return it }
+
         var ours = false
         var trinkets: MutableList<Pair<TrainerTrinketSlot, ItemStack>>? = null
-        for (aspect in npc.aspects) {
+        for (aspect in aspects) {
             if (aspect.startsWith(CobblemonTrainers.TRAINER_ASPECT_PREFIX)) {
                 ours = true
                 continue
@@ -105,7 +125,17 @@ object TrainerOutfitRenderer {
                 ?: ArrayList<Pair<TrainerTrinketSlot, ItemStack>>(2).also { trinkets = it }
             list.add(worn)
         }
-        if (!ours) return
+        return Parsed(aspects, ours, trinkets).also { parsed[npc] = it }
+    }
+
+    /**
+     * @param model The model Cobblemon has just drawn, with its bones still posed.
+     * @param poseStack Positioned at the root of that model, which is the trainer's feet.
+     */
+    fun render(model: PosableModel, npc: NPCEntity, poseStack: PoseStack, light: Int) {
+        val outfit = read(npc)
+        if (!outfit.ours) return
+        val trinkets = outfit.trinkets
 
         val main = npc.mainHandItem
         val off = npc.offhandItem

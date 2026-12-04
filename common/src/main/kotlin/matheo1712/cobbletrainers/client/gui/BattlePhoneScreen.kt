@@ -94,6 +94,8 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
 
     private var groupIndex = 0
     private var scroll = 0
+    /** The part of a scroll gesture too small to move a row yet. See [mouseScrolled]. */
+    private var scrollRemainder = 0.0
     private var selected: BattlePhoneEntry? = null
 
     /**
@@ -358,8 +360,9 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
             guiGraphics.drawCenteredString(font, UNKNOWN, slotX + SLOT_SIZE / 2, rowY + 6, themed(COLOR_TEXT_DIM))
         }
 
-        // The outline goes over the head, the way a Pokédex draws it over the sprite.
-        val hovered = mouseX >= slotX && mouseX < columnEnd && mouseY >= rowY && mouseY < rowY + SLOT_SIZE
+        // The outline goes over the head, the way a Pokédex draws it over the sprite. It lights
+        // up over the rectangle a click answers in - the whole row, not just the head.
+        val hovered = mouseX >= slotX && mouseX < columnEnd && mouseY >= rowY && mouseY < rowY + ROW_HEIGHT
         val selectionOffset = when {
             entry.id == selected?.id -> SLOT_TEXTURE_SIZE.toFloat()
             hovered -> 0f
@@ -1053,12 +1056,16 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         val frameX = frameX(mouseX)
         val frameY = frameY(mouseY)
 
+        // Arrows, buttons and roster alike answer the left click alone: a right or middle click
+        // landing on them should neither call a trainer nor change what the phone shows.
+        if (button != 0) return false
+
         if (overLeftArrow(frameX, frameY)) return selectGroup(-1)
         if (overRightArrow(frameX, frameY)) return selectGroup(1)
 
         // Before the roster: the button sits on the upper screen, which the test below leaves.
         selected?.let { entry ->
-            if (button == 0 && entry.defeated && entry.music != null && overMusicButton(frameX, frameY)) {
+            if (entry.defeated && entry.music != null && overMusicButton(frameX, frameY)) {
                 if (musicOwner == entry.id && ClientBattleMusic.isPreviewPlaying()) {
                     ClientBattleMusic.stopPreview()
                     musicOwner = null
@@ -1093,7 +1100,14 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (groups.isEmpty()) return false
 
-        scroll = (scroll - scrollY.toInt()).coerceIn(0, maxScroll())
+        // A trackpad sends fractions of a notch; truncating each one would drop them all. They
+        // are summed instead, and the list moves by the whole rows that sum has reached.
+        scrollRemainder += scrollY
+        val steps = scrollRemainder.toInt()
+        if (steps != 0) {
+            scrollRemainder -= steps
+            scroll = (scroll - steps).coerceIn(0, maxScroll())
+        }
         return true
     }
 
@@ -1170,6 +1184,7 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
     private fun selectGroup(step: Int): Boolean {
         groupIndex = Math.floorMod(groupIndex + step, groups.size)
         scroll = 0
+        scrollRemainder = 0.0
         selected = group.entries.firstOrNull()
         return true
     }

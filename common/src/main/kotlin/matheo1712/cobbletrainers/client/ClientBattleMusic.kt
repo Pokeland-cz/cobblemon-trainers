@@ -1,5 +1,6 @@
 package matheo1712.cobbletrainers.client
 
+import matheo1712.cobbletrainers.client.platform.ClientPlatform
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.client.resources.sounds.SoundInstance
@@ -34,6 +35,51 @@ object ClientBattleMusic {
     private var playing: SimpleSoundInstance? = null
     private var preview = false
 
+    /** What [playing] was built from, kept to build it again: see [watch]. */
+    private var volume = 1f
+    private var pitch = 1f
+
+    /** Consecutive ticks the held theme has been missing from the sound engine. */
+    private var silentTicks = 0
+
+    /**
+     * How long the held theme may be missing before it is started again. Long enough that a
+     * stream still opening never counts, short enough that a reload costs a second of silence.
+     */
+    private const val SILENCE_TOLERANCE_TICKS = 20
+
+    fun register() {
+        ClientPlatform.current.onClientTick { client -> watch(client) }
+    }
+
+    /**
+     * Restarts a theme the sound engine dropped behind our back.
+     *
+     * A sound engine reload - an audio device change, F3+T - stops every sound without telling
+     * anyone, so [playing] stays set: the mixin keeps the world quiet and [play] of the same
+     * track would let the dead instance "run on", leaving the battle silent for good. The
+     * reference still answers [isPlaying]; this only checks that the engine agrees with it, and
+     * builds a fresh instance when it has not for a while. A muted Music slider looks the same
+     * from here (the engine refuses to start a silent sound), so a muted slider is skipped rather
+     * than retried every second; the theme comes back once the slider does.
+     */
+    private fun watch(client: Minecraft) {
+        val theme = playing
+        if (theme == null || client.soundManager.isActive(theme) || muted(client)) {
+            silentTicks = 0
+            return
+        }
+        if (++silentTicks < SILENCE_TOLERANCE_TICKS) return
+
+        silentTicks = 0
+        start(client, theme.location)
+    }
+
+    /** The engine never starts a sound it would play at zero: nothing to restart then. */
+    private fun muted(client: Minecraft): Boolean =
+        client.options.getSoundSourceVolume(SoundSource.MASTER) <= 0f ||
+            client.options.getSoundSourceVolume(SoundSource.MUSIC) <= 0f
+
     fun isPreviewPlaying(): Boolean = preview && playing != null
 
     /** A phone preview must never replace a battle theme. */
@@ -66,15 +112,24 @@ object ClientBattleMusic {
         // The one track twice: a trainer with a versus screen starts their theme on it, and the
         // battle it announces asks for the same one a few seconds later. Starting it again there
         // would drop the track back to its opening bars just as the fight begins, so whatever is
-        // already playing under that name is left to run.
-        if (playing?.location == track) return
-
+        // already playing under that name is left to run - as long as it really is playing: a
+        // reference the sound engine dropped on a reload is not a track worth keeping.
         val client = Minecraft.getInstance()
+        val current = playing
+        if (current?.location == track && client.soundManager.isActive(current)) return
 
         silence()
         client.musicManager.stopPlaying()
         client.soundManager.stop(null, SoundSource.MUSIC)
 
+        this.volume = volume
+        this.pitch = pitch
+        start(client, track)
+    }
+
+    /** Builds the looping instance and hands it to the engine; [preview] is left as it is. */
+    private fun start(client: Minecraft, track: ResourceLocation) {
+        silentTicks = 0
         val theme = SimpleSoundInstance(
             track,
             SoundSource.MUSIC,
@@ -116,5 +171,6 @@ object ClientBattleMusic {
     fun clear() {
         preview = false
         playing = null
+        silentTicks = 0
     }
 }
