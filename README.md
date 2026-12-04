@@ -77,8 +77,8 @@ How it behaves:
   fainted Pokémon. A party over the level cap or outside the allowed labels isn't healed.
 - **`after`:** the party is healed when the battle ends, whether it was won, lost or stopped.
 
-The skins `vantrainers:textures/trainers/<name>.png` of the eight Kanto gym leaders (Brock to Giovanni)
-are included in the jar.
+The skins `vantrainers:textures/trainers/<name>.png` of all 24 gym leaders of Kanto (Brock to Giovanni),
+Johto (Falkner to Clair) and Hoenn (Roxanne to Wallace) are included in the jar.
 
 ### Other changes
 
@@ -179,8 +179,8 @@ Jak se to chová:
   nad limitem levelu nebo s nepovoleným Pokémonem se nevyléčí.
 - **`after`:** tým se vyléčí po skončení bitvy, ať hráč vyhrál, prohrál, nebo byla bitva zastavena.
 
-Skiny `vantrainers:textures/trainers/<jméno>.png` osmi vedoucích gymů z Kanta (Brock až Giovanni) jsou
-přibalené v jaru.
+Skiny `vantrainers:textures/trainers/<jméno>.png` všech 24 vedoucích gymů z Kanta (Brock až Giovanni),
+Johta (Falkner až Clair) a Hoennu (Roxanne až Wallace) jsou přibalené v jaru.
 
 ### Další změny
 
