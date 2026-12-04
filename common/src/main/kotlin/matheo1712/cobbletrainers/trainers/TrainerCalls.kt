@@ -2,8 +2,10 @@ package matheo1712.cobbletrainers.trainers
 
 import matheo1712.cobbletrainers.platform.Platform
 
+import com.cobblemon.mod.common.battles.BattleRegistry
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import matheo1712.cobbletrainers.CobblemonTrainers
+import matheo1712.cobbletrainers.battle.TrainerBattleIntro
 import matheo1712.cobbletrainers.dialogue.TrainerDialogue
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
@@ -440,10 +442,14 @@ object TrainerCalls {
      */
     private fun tick(server: MinecraftServer) {
         discardOrphans()
-        if (calls.isEmpty()) return
+        if (calls.isEmpty() && sulking.isEmpty()) return
 
         val time = server.overworld().gameTime
         if (time % CHECK_INTERVAL_TICKS != 0L) return
+
+        // A grudge is otherwise only forgotten when that same player calls that same trainer
+        // again, so a long-running server would keep every one it ever held.
+        sulking.values.removeIf { until -> until <= time }
 
         calls.entries.removeIf { (playerId, call) ->
             val entity = call.entity
@@ -460,6 +466,19 @@ object TrainerCalls {
                 return@removeIf true
             }
 
+            // A battle its caller is playing is never interrupted, whatever else they do - and
+            // that includes a rematch started inside the dismissal delay of the last battle, or
+            // the versus screen holding one back. Asked before the dismissal for that reason, and
+            // on the registry rather than on `battleIds`, which keeps a closed battle's id for a
+            // few seconds. The pending dismissal belonged to the battle before: it is dropped, and
+            // the end of this one sets a new one.
+            val fighting = entity.battleIds.any { BattleRegistry.getBattle(it) != null } ||
+                TrainerBattleIntro.isPending(player)
+            if (fighting) {
+                call.dismissAt = null
+                return@removeIf false
+            }
+
             // The dialogue box draws its portrait from the entity, so a trainer removed while
             // their caller is still reading leaves an empty frame in front of them. The check
             // only ever postpones: closing the box, or leaving, drops it on the next pass.
@@ -469,7 +488,8 @@ object TrainerCalls {
                 return@removeIf true
             }
 
-            // A battle its caller is playing is never interrupted, whatever else they do.
+            // A battle that has just closed still lists its id for a moment: not the time to
+            // measure the leash on a trainer whose dismissal is about to be set.
             if (entity.battleIds.isNotEmpty()) return@removeIf false
 
             val gone = player.level() !== entity.level() ||
@@ -492,7 +512,9 @@ object TrainerCalls {
         val trainerId = TrainerRegistry.idFromAspects(entity.aspects) ?: return
         val callerId = callerOf(entity) ?: return
 
-        calls.remove(callerId)
+        // Only the call this very entity answered: a stale copy of the trainer dying - one
+        // discardOrphans has not reached yet - must not cost the live one its record.
+        if (calls[callerId]?.entity === entity) calls.remove(callerId)
         sulking[callerId to trainerId] = entity.level().gameTime + SULK_TICKS
     }
 

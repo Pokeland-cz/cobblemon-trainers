@@ -95,8 +95,6 @@ object TrainerBattleEventHandler {
         // Cobblemon has no "battle over" event - see the class docs - so everything that has to
         // happen whichever way a battle ends hangs off this one handler.
         battle.onEndHandlers.add { ended ->
-            // A trainer who won would otherwise keep the form they ended the battle in.
-            TrainerBattleForms.restore(forms)
             CobblemonTrainers.LOGGER.debug(
                 "Trainer battle ended: battle {}, trainer {}, ended {}, players {}",
                 ended.battleId,
@@ -106,6 +104,13 @@ object TrainerBattleEventHandler {
             )
             TrainerBattleRange.forget(ended)
             TrainerBattleMusic.stop(definition.battle.music, ended.players)
+            // A trainer who won would otherwise keep the form they ended the battle in. After the
+            // music and the range, and guarded: restoring runs other mods' feature code (Mega
+            // Showdown's among them), and a throw here used to skip everything below - the theme
+            // looping on, the called trainer never sent home - and reach Cobblemon's `end()`.
+            runCatching { TrainerBattleForms.restore(forms) }.onFailure {
+                CobblemonTrainers.LOGGER.error("Failed to restore the forms of trainer {}", trainerId, it)
+            }
             // A trainer who came when called leaves once they are done, win or lose. The delay
             // that grants is also what leaves room for their closing words: `end()` runs these
             // handlers before BATTLE_VICTORY is emitted, so the farewell box does not exist
@@ -171,7 +176,9 @@ object TrainerBattleEventHandler {
      */
     private fun endBattlesOf(entity: Entity) {
         if (entity !is NPCEntity) return
-        if (TrainerRegistry.findByAspects(entity.aspects) == null) return
+        // The identity, not the definition: a pack removed by a `/reload` mid-battle still
+        // leaves a trainer whose battle has to end with them.
+        if (TrainerRegistry.idFromAspects(entity.aspects) == null) return
 
         entity.battleIds.toList().forEach { battleId ->
             val battle = BattleRegistry.getBattle(battleId) ?: return@forEach

@@ -1,5 +1,6 @@
 package matheo1712.cobbletrainers.battle
 
+import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.util.isInBattle
 import matheo1712.cobbletrainers.CobblemonTrainers
@@ -133,8 +134,24 @@ object TrainerBattleIntro {
                     cancel(entry)
                     true
                 }
-                // In a battle already: whatever put them there owns their screen now.
-                entry.player.isInBattle() -> true
+                // Dead, or moved somewhere the trainer is not: the battle would open for a player
+                // on the respawn screen or across the world, only for TrainerBattleRange to stop
+                // it a moment later.
+                entry.player.isRemoved || !entry.player.isAlive ||
+                    entry.player.level() !== entry.npc.level() ||
+                    entry.player.distanceToSqr(entry.npc) > fleeDistanceSqr() -> {
+                    TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
+                    true
+                }
+                // In a battle already: whatever put them there owns their screen now - and its
+                // music, unless it has none of its own, in which case the intro's theme would
+                // otherwise loop on over it and after it.
+                entry.player.isInBattle() -> {
+                    if (!TrainerBattleInteraction.hasTrainerMusic(entry.player)) {
+                        TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
+                    }
+                    true
+                }
                 --entry.ticksLeft > 0 -> false
                 else -> {
                     ready += entry
@@ -153,10 +170,18 @@ object TrainerBattleIntro {
             if (taken != null) {
                 TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
                 entry.player.sendSystemMessage(taken.withStyle(ChatFormatting.GRAY))
-            } else {
-                TrainerBattleInteraction.openBattle(entry.npc, entry.player, entry.definition)
+            } else if (!TrainerBattleInteraction.openBattle(entry.npc, entry.player, entry.definition)) {
+                // Refused by Cobblemon - a wiped trainer party, a cancelled pre-start event - and
+                // its errors already said why. No battle means no `onEndHandlers` to take the theme
+                // back, so it is taken back here.
+                TrainerBattleMusic.stop(entry.definition.battle.music, listOf(entry.player))
             }
         }
+    }
+
+    private fun fleeDistanceSqr(): Double {
+        val reach = Cobblemon.config.defaultFleeDistance.toDouble()
+        return reach * reach
     }
 
     /** Takes the theme back from a battle that is not going to happen, and says why. */

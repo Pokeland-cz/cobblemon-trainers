@@ -1,9 +1,11 @@
 package matheo1712.cobbletrainers.battle
 
+import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.npc.configuration.NPCInteractConfiguration
 import com.cobblemon.mod.common.battles.BattleBuilder
 import com.cobblemon.mod.common.battles.BattleFormat
 import com.cobblemon.mod.common.battles.BattleRegistry
+import com.cobblemon.mod.common.entity.npc.NPCBattleActor
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.util.isInBattle
 import com.cobblemon.mod.common.util.party
@@ -218,6 +220,19 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
          * [TrainerBattleIntro] watches for.
          */
         fun startBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?) {
+            // The dialogue box outlives its trainer - Cobblemon closes it on nothing - so the
+            // trainer a player says yes to may have been killed, replaced by their spawner block,
+            // or left far behind since. `pvn` asks none of that, and would open a battle against an
+            // entity that is no longer in the world.
+            if (npc.isRemoved || !npc.isAlive || npc.level() !== player.level() ||
+                player.distanceToSqr(npc) > Cobblemon.config.defaultFleeDistance.toDouble().let { it * it }
+            ) {
+                player.sendSystemMessage(
+                    CobblemonTrainers.lang("chat.intro.trainer_gone").withStyle(ChatFormatting.GRAY)
+                )
+                return
+            }
+
             // A player already in a battle is left to Cobblemon's own refusal, as before: the
             // trainer they would be told is busy may well be busy with them.
             if (!player.isInBattle()) {
@@ -232,7 +247,8 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             // free heal behind.
             if (definition != null && definition.vantrainers.heal().before && !player.isInBattle() &&
                 TrainerLevelCap.overLimit(player, definition).isEmpty() &&
-                TrainerLabelRules.disallowed(player, definition).isEmpty()
+                TrainerLabelRules.disallowed(player, definition).isEmpty() &&
+                trainerCanFight(npc, definition)
             ) {
                 player.party().heal()
             }
@@ -252,6 +268,18 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             }
 
             openBattle(npc, player, definition)
+        }
+
+        /**
+         * Whether the trainer's own side can open a battle at all. Only a trainer who keeps their
+         * damage (`battle.healParty: false`) can be short: the others are healed by Cobblemon on the
+         * way in. Asked before `healPlayer: before`, so that a wiped trainer - whom `pvn` is about to
+         * refuse - is not a free and repeatable heal.
+         */
+        private fun trainerCanFight(npc: NPCEntity, definition: TrainerDefinition): Boolean {
+            if (definition.battle.healParty) return true
+            val slots = battleFormatOf(definition.battle.format).battleType.slotsPerActor
+            return (npc.party?.count { !it.isFainted() } ?: 0) >= slots
         }
 
         /**
@@ -290,9 +318,14 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
             }
         }
 
-        /** The battle itself, with nothing left to decide. Also what an intro ends on. */
-        fun openBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?) {
+        /**
+         * The battle itself, with nothing left to decide. Also what an intro ends on.
+         *
+         * @return false when Cobblemon refused it, its errors already sent to the player.
+         */
+        fun openBattle(npc: NPCEntity, player: ServerPlayer, definition: TrainerDefinition?): Boolean {
             val format = battleFormatOf(definition?.battle?.format)
+            var opened = true
 
             BattleBuilder.pvn(
                 player = player,
@@ -305,6 +338,19 @@ class TrainerBattleInteraction : NPCInteractConfiguration {
                 cloneParties = format.adjustLevel > 0
             ).ifErrored { errors ->
                 errors.sendTo(player)
+                opened = false
+            }
+            return opened
+        }
+
+        /**
+         * Whether the battle [player] is in belongs to one of our trainers with a theme of their
+         * own - which then owns the music, so nothing of ours should silence it.
+         */
+        fun hasTrainerMusic(player: ServerPlayer): Boolean {
+            val battle = BattleRegistry.getBattleByParticipatingPlayer(player) ?: return false
+            return battle.actors.filterIsInstance<NPCBattleActor>().any { actor ->
+                !TrainerRegistry.findByAspects(actor.npc.aspects)?.battle?.music.isNullOrBlank()
             }
         }
 
