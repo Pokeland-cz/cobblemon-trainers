@@ -38,6 +38,15 @@ else sees *"{trainer} came at another player's call. Only the player who called 
 them."* in the dialogue. Trainers placed by a command or a spawner block can still be challenged by
 anyone. The check runs in the same three places as the one above (`TrainerBattleInteraction.takenRefusal`).
 
+### A called trainer arrives where the player can see them
+
+A trainer called with the Battle Phone used to turn up 10 to 20 blocks away in a random direction,
+often behind the player or a tree, and the player had to look for them. They now arrive **in front
+of the player**, 6 to 12 blocks away, and only on a spot the player has a clear line of sight to.
+If there is no room in front, the rest of the front half and then all around the player are tried,
+still in sight; only when nothing in sight works within 20 blocks does the old search take over.
+The trainer also glows for 10 seconds after arriving. Details are in `docs/SPAWNING.md`.
+
 ### VanTrainers is built in
 
 The former **VanTrainers** add-on is now part of the mod. **Remove `vantrainers-*.jar`** from the server
@@ -161,6 +170,15 @@ Trenéra přivolaného přes Battle Phone může vyzvat jen hráč, který ho za
 hlášku *„{trenér} je tu na zavolání jiného hráče. Vyzvat ho může jen ten, kdo ho zavolal."* Trenéry
 umístěné příkazem nebo spawnerem dál může vyzvat kdokoli. Kontrola probíhá na stejných třech místech jako
 ta předchozí (`TrainerBattleInteraction.takenRefusal`).
+
+### Přivolaný trenér se objeví tam, kde ho hráč vidí
+
+Trenér přivolaný přes Battle Phone se dřív objevil 10 až 20 bloků daleko v náhodném směru, často
+za zády hráče nebo za stromem, a hráč ho musel hledat. Teď se objeví **před hráčem**, 6 až 12 bloků
+daleko, a jen na místě, na které hráč přímo vidí. Když před hráčem není místo, zkusí se zbytek
+přední poloviny a pak celé okolí, pořád jen na viditelných místech; teprve když do 20 bloků nic
+viditelného není, nastoupí původní hledání. Trenér navíc po příchodu 10 sekund svítí. Podrobnosti
+jsou v `docs/SPAWNING.md`.
 
 ### VanTrainers je součástí módu
 

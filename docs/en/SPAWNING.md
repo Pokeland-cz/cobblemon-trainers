@@ -1,7 +1,7 @@
 # Calling a trainer over
 
 A trainer can be **called** by a player from the Battle Phone. The player opens the trainer's
-page, presses **Call**, and the trainer turns up a few dozen blocks away.
+page, presses **Call**, and the trainer turns up in front of them, a few steps away.
 
 The mod never spawns a trainer on its own. There are only three ways to see one:
 
@@ -178,7 +178,8 @@ On a call, in this order:
 Then:
 
 - The trainer this player had already called is sent away. **One called trainer per player.**
-- The new one turns up between 10 and 20 blocks away, facing the player.
+- The new one turns up **in front of the player**, 6 to 12 blocks away, where they can see
+  them, facing them. They glow for 10 seconds so they are spotted at a glance.
 - The player gets a message with the coordinates. **Only them.**
 
 After that:
@@ -207,9 +208,10 @@ learns the rule once.
 
 | Setting | Value |
 | --- | --- |
-| Arrival distance | 10 to 20 blocks |
-| If nothing in that ring works | It looks **closer**, down to 3 blocks |
-| If nothing close works either | It looks further, up to 64 blocks |
+| Arrival distance | 6 to 12 blocks, within the player's field of view (90°) |
+| If nothing in front works | The rest of the front half, then all around, 3 to 20 blocks - always in sight |
+| If nothing is in sight | All around, nearest (3 blocks) to furthest (64 blocks), in sight or not |
+| Glow on arrival | 10 seconds |
 | Vertical search | 8 blocks above and below the player |
 | Refused if another copy is closer than | 100 blocks |
 | The trainer leaves if the player goes past | 128 blocks |
@@ -217,14 +219,18 @@ learns the rule once.
 | Sulking after a death | 5 minutes |
 | Trainers called at once | 1 per player |
 
-**Why the trainer arrives far away.** A trainer materialising under the player's nose is not an
-encounter. The position is searched around the player's height, not at the surface: a player in
-a cave would otherwise get their trainer on the roof, thirty blocks and a wall away.
+**Why the trainer arrives in front of the player.** Calling a trainer means not having to look
+for them. They turn up where the player is looking, a few steps away, and only somewhere the
+player really sees: nothing solid between the player's eyes and the trainer's head - no wall, no
+tree, no hill. Water hides nothing: a trainer across a pond is in plain view. The position is
+searched around the player's height, not at the surface: a player in a cave would otherwise get
+their trainer on the roof, thirty blocks and a wall away.
 
-**Why they sometimes arrive close.** When the 10-to-20-block ring has nowhere to stand - a
-clearing ringed by water, a ledge -, the mod looks **closer** before it looks further. Arriving
-five blocks away beats arriving on the other side of the ridge. It never goes below 3 blocks: a
-trainer materialising inside the player would be worse than anything.
+**When they do not arrive right in front.** A player facing a cliff has no room in front of
+them: the mod tries the rest of the front half, then all around them, always somewhere in sight -
+turning round is enough. Only as a last resort, when nothing is in sight between 3 and 20 blocks,
+does it accept a hidden spot, nearest first; the glow then shows where they stand. It never goes
+below 3 blocks: a trainer materialising inside the player would be worse than anything.
 
 **The trainer never arrives in water.** They need solid dry ground, room for a body, and no
 liquid - not at their feet, not at their head, and not in the block they stand on. That last

@@ -1,7 +1,7 @@
 # Faire venir un dresseur
 
 Un dresseur peut être **appelé** par un joueur depuis le Battle Phone. Le joueur ouvre la fiche
-du dresseur, appuie sur **Appeler**, et le dresseur arrive à quelques dizaines de blocs.
+du dresseur, appuie sur **Appeler**, et le dresseur arrive devant lui, à quelques pas.
 
 Le mod ne fait jamais apparaître un dresseur tout seul. Il n'y a que trois façons d'en voir un :
 
@@ -182,7 +182,8 @@ Puis :
 
 - Le dresseur qu'avait déjà appelé ce joueur est renvoyé. **Un seul dresseur appelé par
   joueur.**
-- Le nouveau apparaît entre 10 et 20 blocs, tourné vers le joueur.
+- Le nouveau apparaît **devant le joueur**, entre 6 et 12 blocs, là où il le voit, tourné vers
+  lui. Il brille 10 secondes pour qu'on le repère d'un coup d'œil.
 - Le joueur reçoit un message avec les coordonnées. **Lui seul.**
 
 Ensuite :
@@ -211,9 +212,10 @@ que le joueur apprenne la règle une fois.
 
 | Réglage | Valeur |
 | --- | --- |
-| Distance d'arrivée | 10 à 20 blocs |
-| Si rien ne convient dans cet anneau | On cherche **plus près**, jusqu'à 3 blocs |
-| Si rien ne convient près non plus | On cherche plus loin, jusqu'à 64 blocs |
+| Distance d'arrivée | 6 à 12 blocs, dans le champ de vision du joueur (90°) |
+| Si rien ne convient devant lui | Le reste de la moitié avant, puis tout autour, de 3 à 20 blocs - toujours en vue |
+| Si rien n'est en vue | Tout autour, du plus près (3 blocs) au plus loin (64 blocs), en vue ou non |
+| Lueur à l'arrivée | 10 secondes |
 | Recherche en hauteur | 8 blocs au-dessus et en dessous du joueur |
 | Refus si un autre exemplaire est à moins de | 100 blocs |
 | Le dresseur repart si le joueur dépasse | 128 blocs |
@@ -221,15 +223,19 @@ que le joueur apprenne la règle une fois.
 | Bouderie après une mort | 5 minutes |
 | Dresseurs appelés en même temps | 1 par joueur |
 
-**Pourquoi le dresseur arrive loin.** Un dresseur qui apparaît sous le nez du joueur n'est pas
-une rencontre. La position est cherchée autour de l'altitude du joueur, pas à la surface : un
-joueur dans une grotte aurait sinon son dresseur sur le toit, à trente blocs et un mur de là.
+**Pourquoi il arrive devant le joueur.** Appeler un dresseur, c'est ne pas avoir à le chercher.
+Il apparaît donc là où le joueur regarde, à quelques pas, et seulement à un endroit qu'il voit
+vraiment : rien de solide entre les yeux du joueur et la tête du dresseur, ni mur, ni arbre, ni
+colline. L'eau ne cache rien - un dresseur de l'autre côté d'une mare est bien en vue. La
+position est cherchée autour de l'altitude du joueur, pas à la surface : un joueur dans une
+grotte aurait sinon son dresseur sur le toit, à trente blocs et un mur de là.
 
-**Pourquoi il arrive parfois près.** Quand l'anneau des 10 à 20 blocs ne contient nulle part où
-se tenir - une clairière cernée d'eau, une corniche -, le mod cherche **plus près** avant de
-chercher plus loin. Arriver à cinq blocs vaut mieux qu'arriver de l'autre côté de la crête. Il
-ne descend jamais en dessous de 3 blocs : un dresseur qui se matérialise dans le joueur serait
-pire que tout.
+**Quand il n'arrive pas pile devant.** Un joueur qui regarde une falaise n'a pas de place devant
+lui : le mod essaie le reste de la moitié avant, puis tout autour de lui, toujours à un endroit
+en vue - il suffit de se retourner. Ce n'est qu'en dernier recours, quand rien n'est en vue entre
+3 et 20 blocs, qu'il accepte un endroit caché, du plus près au plus loin ; la lueur indique alors
+où il se tient. Il ne descend jamais en dessous de 3 blocs : un dresseur qui se matérialise dans
+le joueur serait pire que tout.
 
 **Le dresseur n'apparaît jamais dans l'eau.** Il lui faut un sol solide et sec, la place d'un
 corps, et aucun liquide - ni aux pieds, ni à la tête, ni dans le bloc sur lequel il se tient.

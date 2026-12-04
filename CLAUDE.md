@@ -951,9 +951,16 @@ Points à ne pas redécouvrir :
   règle. Et aucun chunk n'est chargé pour répondre à un clic de bouton - d'où `hasChunk`, en
   coordonnées de chunk, les deux `hasChunkAt` étant dépréciés en 1.21.1.
 - **L'ordre des passes de `findSpot` est un ordre de préférence**, pas une optimisation :
-  l'anneau voulu, puis **plus près**, puis plus loin. Rapprocher avant d'éloigner est ce qui
-  répond à une clairière cernée d'eau ; `CLOSEST_DISTANCE` est ce qui empêche le dresseur
-  d'arriver dans le joueur.
+  devant le joueur (cône de vue, 6 à 12 blocs), puis le reste de la moitié avant, puis tout
+  autour - ces trois-là **en vue** seulement -, et enfin l'ancienne recherche, du plus près au plus
+  loin, vue ou pas. Le but est qu'un joueur n'ait pas à chercher le dresseur qu'il vient
+  d'appeler (fork Pokeland) : l'ancienne version le posait à 10-20 blocs dans une direction au
+  hasard, souvent dans son dos ou derrière un arbre. La vue est un `level.clip` des yeux du joueur
+  à la tête du dresseur, en `COLLIDER` et sans fluide. `CLOSEST_DISTANCE` est ce qui empêche le
+  dresseur d'arriver dans le joueur, et la lueur de 10 secondes rattrape la dernière passe.
+- **L'angle de vue part du `yRot` du joueur, plus 90°.** Le yaw 0 de Minecraft regarde vers +Z,
+  alors que `spotAt` mesure son angle depuis +X. `lookAngle` aurait fait l'affaire, sauf pour un
+  joueur qui regarde à la verticale, dont la composante horizontale est nulle.
 - **Trois tests de fluide, pas deux.** Les pieds et la tête sont les évidents ; le troisième est
   le bloc sur lequel on se tient. Une dalle immergée, une marche sous la surface et un bloc de
   glace dans un lac passent tous `isFaceSturdy` et mettraient le dresseur dans l'eau.

@@ -15,8 +15,12 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
 import kotlin.math.cos
@@ -171,7 +175,7 @@ object TrainerCalls {
             return
         }
 
-        val spot = findSpot(level, player.blockPosition())
+        val spot = findSpot(level, player)
         if (spot == null) {
             deny(player, CobblemonTrainers.lang("chat.call.no_room", name))
             return
@@ -187,6 +191,9 @@ object TrainerCalls {
         }
 
         calls[player.uuid] = Call(player.uuid, trainerId, npc)
+        // A short glow, seen through walls and foliage: whatever spot the search had to settle
+        // for, the caller can tell at a glance where their trainer stands.
+        npc.addEffect(MobEffectInstance(MobEffects.GLOWING, ARRIVAL_GLOW_TICKS, 0, false, false))
 
         val arrival = definition.location?.arrival?.takeIf { it.isNotBlank() }
             ?.let { Component.translatable(it, spot.x.toInt(), spot.y.toInt(), spot.z.toInt()) }
@@ -286,40 +293,66 @@ object TrainerCalls {
     }
 
     /**
-     * Somewhere the trainer can stand, a walk away from the player rather than under their nose.
+     * Somewhere the trainer can stand where the caller will see them, without looking for them.
      *
-     * Three passes, in the order the result is preferred.
+     * Four passes, in the order the result is preferred. The first three only accept a spot the
+     * caller has a clear line of sight to - a trainer behind a wall, a tree or a hill is a
+     * trainer the player has to go and find, which is what calling them is meant to spare.
      *
-     * 1. Scattered attempts through the ring the trainer is meant to arrive in, at a random
-     *    angle and distance each time, so two calls in the same clearing do not put them on the
-     *    same rock.
-     * 2. **Closer**, ring by ring, when that ring holds nowhere to stand. A player in a
-     *    clearing surrounded by water or cliffs has ground right next to them and none at
-     *    twenty blocks, and arriving near is better than arriving over the ridge.
-     * 3. Further out, as a last resort - down a ravine, on a small island - because refusing
-     *    the call is worse than a longer walk.
+     * 1. Scattered attempts **in front of the caller**, in the cone they are looking through and
+     *    a short walk away, so two calls in the same clearing do not put them on the same rock.
+     * 2. The rest of the half in front, ring by ring and from the middle of the view outwards,
+     *    nearest ring first.
+     * 3. All around the caller - a player facing a cliff turns round and sees them.
+     * 4. The old search, sight or no sight: closer rings, then further ones up to
+     *    MAX_SEARCH_DISTANCE. Refusing the call is worse than a trainer the glow has to point
+     *    out.
      */
-    private fun findSpot(level: ServerLevel, origin: BlockPos): Vec3? {
+    private fun findSpot(level: ServerLevel, player: ServerPlayer): Vec3? {
+        val origin = player.blockPosition()
         val random = level.random
+        // Minecraft's yaw 0 looks along +Z; spotAt measures its angle from +X.
+        val view = Math.toRadians(player.yRot.toDouble() + 90.0)
+        val seen = { spot: Vec3 -> inSight(level, player, spot) }
 
         repeat(SCATTER_ATTEMPTS) {
-            val radius = MIN_DISTANCE + random.nextInt(MAX_DISTANCE - MIN_DISTANCE + 1)
-            val angle = random.nextDouble() * 2 * Math.PI
-            spotAt(level, origin, radius.toDouble(), angle)?.let { return it }
+            val radius = NEAR_DISTANCE + random.nextInt(FAR_DISTANCE - NEAR_DISTANCE + 1)
+            val angle = view + (random.nextDouble() * 2 - 1) * VIEW_HALF_ANGLE
+            spotAt(level, origin, radius.toDouble(), angle)?.takeIf(seen)?.let { return it }
         }
 
-        // Inwards first, and nearest last: the closest ring that works wins, but the trainer is
-        // never put right on top of the player - CLOSEST_DISTANCE keeps a couple of blocks.
-        var radius = MIN_DISTANCE - RING_STEP
-        while (radius >= CLOSEST_DISTANCE) {
-            ringSpot(level, origin, radius)?.let { return it }
-            radius -= RING_STEP
+        for (radius in NEAR_DISTANCE..FAR_DISTANCE step RING_STEP) {
+            arcSpot(level, origin, radius, view, FRONT_HALF_ANGLE, seen)?.let { return it }
         }
 
-        radius = MAX_DISTANCE + RING_STEP
-        while (radius <= MAX_SEARCH_DISTANCE) {
+        for (radius in CLOSEST_DISTANCE..SIGHT_SEARCH_DISTANCE step RING_STEP) {
+            arcSpot(level, origin, radius, view, Math.PI, seen)?.let { return it }
+        }
+
+        for (radius in CLOSEST_DISTANCE..MAX_SEARCH_DISTANCE step RING_STEP) {
             ringSpot(level, origin, radius)?.let { return it }
-            radius += RING_STEP
+        }
+        return null
+    }
+
+    /**
+     * Walks the angles of one ring within [halfAngle] of [view], the middle first and then
+     * alternately left and right, so the spot found is the one nearest to where the caller looks.
+     */
+    private fun arcSpot(
+        level: ServerLevel,
+        origin: BlockPos,
+        radius: Int,
+        view: Double,
+        halfAngle: Double,
+        accept: (Vec3) -> Boolean
+    ): Vec3? {
+        // Rounded, not truncated: a quarter turn over a twelfth of a half turn is 6 only on paper.
+        val steps = (halfAngle / ARC_STEP).roundToInt()
+        for (step in 0..steps * 2) {
+            // 0, +1, -1, +2, -2 ...
+            val offset = if (step % 2 == 1) (step + 1) / 2 else -(step / 2)
+            spotAt(level, origin, radius.toDouble(), view + offset * ARC_STEP)?.takeIf(accept)?.let { return it }
         }
         return null
     }
@@ -332,6 +365,16 @@ object TrainerCalls {
             spotAt(level, origin, radius.toDouble(), angle)?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Whether nothing solid stands between the caller's eyes and the trainer's head. Fluids do
+     * not block: a trainer across a pond is in plain view.
+     */
+    private fun inSight(level: ServerLevel, player: ServerPlayer, spot: Vec3): Boolean {
+        val head = Vec3(spot.x, spot.y + TRAINER_EYE_HEIGHT, spot.z)
+        val hit = level.clip(ClipContext(player.eyePosition, head, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
+        return hit.type == HitResult.Type.MISS
     }
 
     private fun spotAt(level: ServerLevel, origin: BlockPos, radius: Double, angle: Double): Vec3? {
@@ -533,17 +576,34 @@ object TrainerCalls {
 
     private const val TICKS_PER_SECOND = 20L
 
-    /** The ring a called trainer arrives in: far enough to walk to, close enough to find. */
-    private const val MIN_DISTANCE = 10
-    private const val MAX_DISTANCE = 20
+    /**
+     * How far in front of the caller a trainer arrives: a few steps away rather than under their
+     * nose, and close enough to be seen at once.
+     */
+    private const val NEAR_DISTANCE = 6
+    private const val FAR_DISTANCE = 12
+
+    /** Half the cone the first pass looks in, and the half-plane the second one walks. */
+    private const val VIEW_HALF_ANGLE = Math.PI / 4
+    private const val FRONT_HALF_ANGLE = Math.PI / 2
+    private const val ARC_STEP = Math.PI / 12
+
+    /** How far the in-sight search reaches before it gives sight up. */
+    private const val SIGHT_SEARCH_DISTANCE = 20
+
+    /** Where the line of sight aims on the trainer: about their eyes. */
+    private const val TRAINER_EYE_HEIGHT = 1.6
+
+    /** Ten seconds of glowing once they arrive. */
+    private const val ARRIVAL_GLOW_TICKS = (10 * TICKS_PER_SECOND).toInt()
 
     /**
-     * How close the search falls back to when that ring holds nowhere to stand. Not zero: a
-     * trainer materialising inside the player is worse than one standing three blocks away.
+     * How close the search ever comes. Not zero: a trainer materialising inside the player is
+     * worse than one standing three blocks away.
      */
     private const val CLOSEST_DISTANCE = 3
 
-    /** How far the search widens once even the close rings hold nothing. */
+    /** How far the last pass widens, sight or no sight. */
     private const val MAX_SEARCH_DISTANCE = 64
     private const val RING_STEP = 2
     private const val RING_ANGLES = 12
