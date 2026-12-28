@@ -88,6 +88,10 @@ How it behaves:
 
 The skins `vantrainers:textures/trainers/<name>.png` of all 24 gym leaders of Kanto (Brock to Giovanni),
 Johto (Falkner to Clair) and Hoenn (Roxanne to Wallace) are included in the jar.
+So are the skins of the 18 characters from the Pokeland quests: `grunt_rip`, `grunt_vex`, `sable`, `kuryr_milo`,
+`hana`, `petra`, `mia`, `ben`, `tara`, `kral_magikarpu`, `zastankyne_mladych` and `vez_1` to `vez_7`. Seven of them have
+slim arms and need `"model": "slim"` in the trainer file: `grunt_vex`, `sable`, `hana`, `petra`, `mia`, `tara` and
+`zastankyne_mladych`.
 
 ### Backported from upstream
 
@@ -111,7 +115,7 @@ trainer Mr. Azertor's `locked` line.
 
 ### Other changes
 
-- The version is `1.1.3+pokeland.1`, so the jar can be told apart from the official release.
+- The version is `1.1.3+pokeland.2`, so the jar can be told apart from the official release.
 - New translation keys `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
   `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
   `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon` and
@@ -126,7 +130,7 @@ Requires JDK 21.
 ./gradlew :fabric:build
 ```
 
-The jar is written to `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.1.jar`. The mod is needed on both
+The jar is written to `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.2.jar`. The mod is needed on both
 the server and the client.
 
 ## License
@@ -242,7 +246,7 @@ trenéra Mr. Azertora.
 
 ### Další změny
 
-- Verze je `1.1.3+pokeland.1`, aby šel jar rozeznat od oficiálního vydání.
+- Verze je `1.1.3+pokeland.2`, aby šel jar rozeznat od oficiálního vydání.
 - Nové překladové klíče `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
   `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
   `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon`
@@ -257,7 +261,7 @@ Potřebuješ JDK 21.
 ./gradlew :fabric:build
 ```
 
-Jar se vytvoří v `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.1.jar`. Mód musí být nainstalovaný na
+Jar se vytvoří v `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.2.jar`. Mód musí být nainstalovaný na
 serveru i na klientovi.
 
 ## Licence
