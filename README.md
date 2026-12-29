@@ -93,13 +93,13 @@ So are the skins of the 18 characters from the Pokeland quests: `grunt_rip`, `gr
 slim arms and need `"model": "slim"` in the trainer file: `grunt_vex`, `sable`, `hana`, `petra`, `mia`, `tara` and
 `zastankyne_mladych`.
 
-The source also holds the 8 gym leaders of Sinnoh (`roark`, `gardenia`, `maylene`, `crasher_wake`, `fantina`, `byron`,
+Since `1.1.3+pokeland.3` the jar also has the 8 gym leaders of Sinnoh (`roark`, `gardenia`, `maylene`, `crasher_wake`, `fantina`, `byron`,
 `candice`, `volkner`), the 8 of Unova (`cilan`, `lenora`, `burgh`, `elesa`, `clay`, `skyla`, `brycen`, `drayden`),
 the 8 of Kalos (`viola`, `grant`, `korrina`, `ramos`, `clemont`, `valerie`, `olympia`, `wulfric`), 8 captains and
 kahunas of Alola (`ilima`, `hala`, `kiawe`, `olivia`, `acerola`, `nanu`, `mina`, `hapu`), 8 gym leaders of Galar
 (`milo`, `nessa`, `kabu`, `bea`, `opal`, `melony`, `piers`, `raihan`) and 8 original Pokeland characters for Paldea
 (`zora`, `habr`, `jiskra`, `racek`, `benes`, `morana`, `stela`, `severin`).
-They were added after `1.1.3+pokeland.2`, so that jar does not have them yet. `gardenia`, `maylene`, `fantina`,
+Of these, `gardenia`, `maylene`, `fantina`,
 `candice`, `lenora`, `elesa`, `skyla`, `viola`, `korrina`, `valerie`, `olympia`, `olivia`,
 `acerola`, `mina`, `hapu`, `nessa`, `bea`, `opal`, `melony`, `zora`, `jiskra`, `morana` and `stela` need `"model": "slim"`.
 
@@ -125,7 +125,7 @@ trainer Mr. Azertor's `locked` line.
 
 ### Other changes
 
-- The version is `1.1.3+pokeland.2`, so the jar can be told apart from the official release.
+- The version is `1.1.3+pokeland.3`, so the jar can be told apart from the official release.
 - New translation keys `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
   `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
   `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon` and
@@ -140,7 +140,7 @@ Requires JDK 21.
 ./gradlew :fabric:build
 ```
 
-The jar is written to `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.2.jar`. The mod is needed on both
+The jar is written to `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.3.jar`. The mod is needed on both
 the server and the client.
 
 ## License
@@ -232,7 +232,8 @@ Jak se to chová:
 - **`after`:** tým se vyléčí po skončení bitvy, ať hráč vyhrál, prohrál, nebo byla bitva zastavena.
 
 Skiny `vantrainers:textures/trainers/<jméno>.png` všech 24 vedoucích gymů z Kanta (Brock až Giovanni),
-Johta (Falkner až Clair) a Hoennu (Roxanne až Wallace) jsou přibalené v jaru.
+Johta (Falkner až Clair) a Hoennu (Roxanne až Wallace) jsou přibalené v jaru. Od verze `1.1.3+pokeland.3`
+tam je i po 8 skinech pro Sinnoh, Unovu, Kalos, Alolu, Galar a Paldeu.
 
 ### Převzato z upstreamu
 
@@ -256,7 +257,7 @@ trenéra Mr. Azertora.
 
 ### Další změny
 
-- Verze je `1.1.3+pokeland.2`, aby šel jar rozeznat od oficiálního vydání.
+- Verze je `1.1.3+pokeland.3`, aby šel jar rozeznat od oficiálního vydání.
 - Nové překladové klíče `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
   `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
   `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon`
@@ -271,7 +272,7 @@ Potřebuješ JDK 21.
 ./gradlew :fabric:build
 ```
 
-Jar se vytvoří v `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.2.jar`. Mód musí být nainstalovaný na
+Jar se vytvoří v `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.3.jar`. Mód musí být nainstalovaný na
 serveru i na klientovi.
 
 ## Licence
