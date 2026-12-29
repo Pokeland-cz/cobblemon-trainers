@@ -93,6 +93,10 @@ So are the skins of the 18 characters from the Pokeland quests: `grunt_rip`, `gr
 slim arms and need `"model": "slim"` in the trainer file: `grunt_vex`, `sable`, `hana`, `petra`, `mia`, `tara` and
 `zastankyne_mladych`.
 
+The source also holds the 8 gym leaders of Sinnoh (`roark`, `gardenia`, `maylene`, `crasher_wake`, `fantina`, `byron`,
+`candice`, `volkner`). They were added after `1.1.3+pokeland.2`, so that jar does not have them yet. `gardenia`,
+`maylene`, `fantina` and `candice` need `"model": "slim"`.
+
 ### Backported from upstream
 
 Taken from the upstream releases 2.0.0 to 2.2.1, without the rest of those versions (leagues,
