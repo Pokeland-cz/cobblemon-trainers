@@ -94,9 +94,10 @@ slim arms and need `"model": "slim"` in the trainer file: `grunt_vex`, `sable`, 
 `zastankyne_mladych`.
 
 The source also holds the 8 gym leaders of Sinnoh (`roark`, `gardenia`, `maylene`, `crasher_wake`, `fantina`, `byron`,
-`candice`, `volkner`) and the 8 of Unova (`cilan`, `lenora`, `burgh`, `elesa`, `clay`, `skyla`, `brycen`, `drayden`).
+`candice`, `volkner`), the 8 of Unova (`cilan`, `lenora`, `burgh`, `elesa`, `clay`, `skyla`, `brycen`, `drayden`) and
+the 8 of Kalos (`viola`, `grant`, `korrina`, `ramos`, `clemont`, `valerie`, `olympia`, `wulfric`).
 They were added after `1.1.3+pokeland.2`, so that jar does not have them yet. `gardenia`, `maylene`, `fantina`,
-`candice`, `lenora`, `elesa` and `skyla` need `"model": "slim"`.
+`candice`, `lenora`, `elesa`, `skyla`, `viola`, `korrina`, `valerie` and `olympia` need `"model": "slim"`.
 
 ### Backported from upstream
 
