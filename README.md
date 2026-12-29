@@ -95,11 +95,12 @@ slim arms and need `"model": "slim"` in the trainer file: `grunt_vex`, `sable`, 
 
 The source also holds the 8 gym leaders of Sinnoh (`roark`, `gardenia`, `maylene`, `crasher_wake`, `fantina`, `byron`,
 `candice`, `volkner`), the 8 of Unova (`cilan`, `lenora`, `burgh`, `elesa`, `clay`, `skyla`, `brycen`, `drayden`),
-the 8 of Kalos (`viola`, `grant`, `korrina`, `ramos`, `clemont`, `valerie`, `olympia`, `wulfric`) and 8 captains and
-kahunas of Alola (`ilima`, `hala`, `kiawe`, `olivia`, `acerola`, `nanu`, `mina`, `hapu`).
+the 8 of Kalos (`viola`, `grant`, `korrina`, `ramos`, `clemont`, `valerie`, `olympia`, `wulfric`), 8 captains and
+kahunas of Alola (`ilima`, `hala`, `kiawe`, `olivia`, `acerola`, `nanu`, `mina`, `hapu`) and 8 gym leaders of Galar
+(`milo`, `nessa`, `kabu`, `bea`, `opal`, `melony`, `piers`, `raihan`).
 They were added after `1.1.3+pokeland.2`, so that jar does not have them yet. `gardenia`, `maylene`, `fantina`,
 `candice`, `lenora`, `elesa`, `skyla`, `viola`, `korrina`, `valerie`, `olympia`, `olivia`,
-`acerola`, `mina` and `hapu` need `"model": "slim"`.
+`acerola`, `mina`, `hapu`, `nessa`, `bea`, `opal` and `melony` need `"model": "slim"`.
 
 ### Backported from upstream
 
