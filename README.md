@@ -131,7 +131,10 @@ trainer Mr. Azertor's `locked` line.
 - The Battle Phone shows a name instead of a datapack's namespace when the language file has the key
   `cobblemon-trainers.datapack.<namespace>`, and the label refusals do the same for `cobblemon-trainers.label.<label>`
   (`gen1` to `gen9`, `legendary`, `mythical`, `ultra_beast` and `paradox` are included).
-- The version is `1.1.3+pokeland.4`, so the jar can be told apart from the official release.
+- **Trainer faces in Xaero's Minimap and World Map** (since `1.1.3+pokeland.5`): the jar carries an icon for every
+  bundled skin, so the map shows a face instead of a yellow dot with a name. Only the client needs it. After adding or
+  changing a skin, run `python3 scripts/gen-minimap-icons.py` (Pillow); `--check` compares the files.
+- The version is `1.1.3+pokeland.5`, so the jar can be told apart from the official release.
 - New translation keys `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
   `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
   `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon` and
@@ -146,7 +149,7 @@ Requires JDK 21.
 ./gradlew :fabric:build
 ```
 
-The jar is written to `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.4.jar`. The mod is needed on both
+The jar is written to `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.5.jar`. The mod is needed on both
 the server and the client.
 
 ## License
@@ -269,7 +272,10 @@ trenéra Mr. Azertora.
 - Battle Phone ukáže místo namespace datapacku jméno, pokud je v jazykovém souboru klíč
   `cobblemon-trainers.datapack.<namespace>`. Stejně fungují labely v odmítnutí týmu, klíč
   `cobblemon-trainers.label.<label>` (přibalené jsou `gen1` až `gen9`, `legendary`, `mythical`, `ultra_beast` a `paradox`).
-- Verze je `1.1.3+pokeland.4`, aby šel jar rozeznat od oficiálního vydání.
+- **Obličeje trenérů v Xaero's Minimap a World Map** (od `1.1.3+pokeland.5`): jar má ikonu pro každý přibalený skin,
+  takže mapa ukáže místo žluté tečky se jménem obličej. Stačí mít novou verzi na klientovi. Po přidání nebo změně skinu
+  spustit `python3 scripts/gen-minimap-icons.py` (Pillow), `--check` soubory porovná.
+- Verze je `1.1.3+pokeland.5`, aby šel jar rozeznat od oficiálního vydání.
 - Nové překladové klíče `chat.trainer_busy`, `chat.called_by_other`, `chat.level_cap`, `chat.level_cap.pokemon`,
   `chat.level_cap.battle`, `chat.allowed_labels`, `chat.allowed_labels.pokemon`,
   `chat.allowed_labels.battle`, `chat.banned_labels`, `chat.banned_labels.pokemon`
@@ -284,7 +290,7 @@ Potřebuješ JDK 21.
 ./gradlew :fabric:build
 ```
 
-Jar se vytvoří v `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.4.jar`. Mód musí být nainstalovaný na
+Jar se vytvoří v `fabric/build/libs/cobblemon-trainers-1.1.3+pokeland.5.jar`. Mód musí být nainstalovaný na
 serveru i na klientovi.
 
 ## Licence
