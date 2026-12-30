@@ -9,6 +9,7 @@ import matheo1712.cobbletrainers.CobblemonTrainers
 import matheo1712.cobbletrainers.trainers.TrainerDefinition
 import matheo1712.cobbletrainers.trainers.TrainerRegistry
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.ComponentUtils
 import net.minecraft.server.level.ServerPlayer
 import java.util.Locale
 
@@ -65,8 +66,8 @@ object TrainerLabelRules {
         if (outside.isEmpty()) return emptyList()
 
         val rules = definition.vantrainers
-        val allowed = rules.labelWhitelist()?.joinToString(", ") ?: ""
-        val banned = rules.labelBlacklist()?.joinToString(", ") ?: ""
+        val allowed = describe(rules.labelWhitelist().orEmpty())
+        val banned = describe(rules.labelBlacklist().orEmpty())
         val name = Component.translatable(definition.name)
 
         val header: List<Component> = rules.labelRefusalMessage()
@@ -81,11 +82,21 @@ object TrainerLabelRules {
                 CobblemonTrainers.lang("chat.allowed_labels.pokemon", it.pokemon.getDisplayName())
             } else {
                 CobblemonTrainers.lang(
-                    "chat.banned_labels.pokemon", it.pokemon.getDisplayName(), it.banned.joinToString(", ")
+                    "chat.banned_labels.pokemon", it.pokemon.getDisplayName(), describe(it.banned)
                 )
             }
         }
     }
+
+    /**
+     * The labels as a player reads them, joined. The language file may name one under
+     * `cobblemon-trainers.label.<label>`; a label it does not know, or a client without the
+     * key, shows the label itself.
+     */
+    internal fun describe(labels: Collection<String>): Component =
+        ComponentUtils.formatList(labels, Component.literal(", ")) {
+            Component.translatableWithFallback("${CobblemonTrainers.MOD_ID}.label.$it", it)
+        }
 
     /** Cancels a trainer battle that would open with a Pokémon the label rules turn down. */
     fun onBattleStartPre(event: BattleStartedEvent.Pre) {
@@ -100,10 +111,10 @@ object TrainerLabelRules {
             ?: return
 
         event.reason = if (violation.banned.isNotEmpty()) {
-            CobblemonTrainers.lang("chat.banned_labels.battle", violation.banned.joinToString(", "))
+            CobblemonTrainers.lang("chat.banned_labels.battle", describe(violation.banned))
         } else {
             CobblemonTrainers.lang(
-                "chat.allowed_labels.battle", definition.vantrainers.labelWhitelist().orEmpty().joinToString(", ")
+                "chat.allowed_labels.battle", describe(definition.vantrainers.labelWhitelist().orEmpty())
             )
         }
         event.cancel()

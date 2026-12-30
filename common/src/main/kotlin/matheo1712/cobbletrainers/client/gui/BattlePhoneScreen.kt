@@ -217,7 +217,7 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
 
     private fun textOf(group: Group): GroupText = groupTexts.getOrPut(group) {
         GroupText(
-            label = trim(group.namespace?.let { Component.literal(it) } ?: ALL_LABEL, 2 * SELECTOR_ARROW_GAP - 8),
+            label = trim(group.namespace?.let { datapackName(it) } ?: ALL_LABEL, 2 * SELECTOR_ARROW_GAP - 8),
             progress = CobblemonTrainers.lang(
                 "screen.battle_phone.progress", group.entries.count { it.defeated }, group.entries.size
             )
@@ -237,7 +237,7 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
         if (groups.size <= 1) return groups
 
         val allRows = byNamespace.flatMap { (namespace, group) ->
-            listOf(header(Component.literal(namespace), primary = true, group)) + rowsOf(group)
+            listOf(header(datapackName(namespace), primary = true, group)) + rowsOf(group)
         }
         return listOf(Group(null, entries, allRows)) + groups
     }
@@ -262,6 +262,13 @@ class BattlePhoneScreen(data: OpenBattlePhonePayload) :
             listOf(header(label, primary = false, run)) + lines(run)
         }
     }
+
+    /**
+     * How a datapack reads to a player: the language file may name its namespace under
+     * `cobblemon-trainers.datapack.<namespace>`, and the namespace itself shows otherwise.
+     */
+    private fun datapackName(namespace: String): Component =
+        Component.translatableWithFallback("${CobblemonTrainers.MOD_ID}.datapack.$namespace", namespace)
 
     /** A heading carries the score of the run below it - the same counter as the selector's. */
     private fun header(label: Component, primary: Boolean, run: List<BattlePhoneEntry>): Row.Header =

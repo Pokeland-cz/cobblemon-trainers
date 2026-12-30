@@ -45,6 +45,19 @@ tasks.processResources {
     inputs.property("version", project.version)
     filesMatching("META-INF/neoforge.mods.toml") { expand("version" to project.version) }
 }
+// The jar is Czech whatever language the client runs in: see default_language in gradle.properties.
+val defaultLanguage = providers.gradleProperty("default_language").getOrElse("en_us")
+if (defaultLanguage != "en_us") {
+    val langPath = "assets/cobblemon-trainers/lang"
+    tasks.processResources {
+        exclude("$langPath/en_us.json")
+        from(rootProject.file("common/src/main/resources/$langPath/$defaultLanguage.json")) {
+            into(langPath)
+            rename { "en_us.json" }
+        }
+    }
+}
+
 tasks.jar { from(rootProject.file("LICENSE")) { rename { "${it}_${rootProject.name}" } } }
 
 val copyExamplePack = tasks.register<Sync>("copyExamplePack") {
